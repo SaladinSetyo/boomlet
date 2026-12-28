@@ -19,6 +19,8 @@ pub enum Job {
 
 pub enum Event {
     Status(Status),
+    /// An `Enable` is done; every status after this one knows about it.
+    Switched,
     Failed(Error),
 }
 
@@ -86,6 +88,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                     if let Err(error) = done {
                         tell(Event::Failed(error));
                     }
+                    tell(Event::Switched);
                     look();
                 }
                 Job::Start => {

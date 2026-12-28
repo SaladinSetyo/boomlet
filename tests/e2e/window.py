@@ -259,6 +259,15 @@ def main():
     picture("6-off")
     press("Effect")
     check(until(lambda: not effect()[1]), "and on again")
+    # The window looks at PipeWire every two seconds. A look in the middle of the switch's slide used to lose the click,
+    # so these clicks come right when the next look is due.
+    lost = 0
+    for i in range(8):
+        time.sleep(1.4 + 0.04 * i)
+        wanted = not effect()[1]
+        press("Effect")
+        lost += not until(lambda: effect()[1] == wanted, 1.2)
+    check(lost == 0, f"8 clicks on the switch while the window looks at PipeWire: {lost} lost")
 
     output("Headphones")
     check(until(lambda: any(t.startswith("Sound goes to Headphones") for t in texts()), 6), "with headphones it says it is paused")

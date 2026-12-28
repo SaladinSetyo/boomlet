@@ -43,6 +43,8 @@ pub struct Window {
     showing: Cell<bool>,
     changed_at: Cell<Option<Instant>>,
     rereading: Cell<bool>,
+    /// Clicks on the switch that PipeWire has not heard of yet.
+    switching: Cell<u32>,
     worker: RefCell<Worker>,
     meter: RefCell<Option<Meter>>,
     wave: Cell<Levels>,
@@ -224,6 +226,7 @@ impl Window {
             showing: Cell::new(false),
             changed_at: Cell::new(None),
             rereading: Cell::new(false),
+            switching: Cell::new(0),
             worker: RefCell::new(Worker::start(events)),
             meter: RefCell::new(None),
             wave: Cell::new([0.0; POINTS]),
@@ -286,6 +289,7 @@ impl Window {
             self,
             move |switch| {
                 if !this.showing.get() {
+                    this.switching.set(this.switching.get() + 1);
                     this.worker.borrow().send(Job::Enable(switch.is_active()));
                 }
             }
@@ -390,9 +394,13 @@ impl Window {
                 panel.add_css_class("waiting");
             }
         }
-        self.showing.set(true);
-        self.switch.set_active(status.enabled);
-        self.showing.set(false);
+        // Setting a switch stops it in the middle of its slide and loses the click, even when nothing changes. So it is
+        // left alone unless it is wrong, and while a click is still on its way to PipeWire.
+        if self.switching.get() == 0 && self.switch.is_active() != status.enabled {
+            self.showing.set(true);
+            self.switch.set_active(status.enabled);
+            self.showing.set(false);
+        }
         self.status.replace(Some(status));
         self.show_note();
     }
@@ -405,6 +413,7 @@ impl Window {
                 while let Ok(event) = inbox.recv().await {
                     match event {
                         Event::Status(status) => this.show_status(status),
+                        Event::Switched => this.switching.set(this.switching.get().saturating_sub(1)),
                         Event::Failed(error) => {
                             this.banner.set_sensitive(true);
                             this.toasts.add_toast(adw::Toast::new(&explain(&error)));

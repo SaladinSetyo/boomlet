@@ -15,6 +15,8 @@
 - **`window.py`** uses the window through the accessibility tree and a virtual pointer. After each step it asks the settings file and PipeWire whether it worked, not the window. It takes a picture of each step.
 - **`edges.sh`** covers another laptop, the first start, Indonesian and the light style.
 
+`all.sh` runs them side by side, or one after another on a computer with fewer than eight processors. The sound is compared sample by sample, so a recording that loses a block looks like a different sound; this has been seen on GitHub's virtual machines. That is why a sound test that fails is measured up to three times. A real difference is there every time, and the log says when more than one attempt was needed.
+
 ## Only a person can check
 
 Before a release that touches sound, on the laptop itself:
