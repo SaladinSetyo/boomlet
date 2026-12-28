@@ -219,6 +219,55 @@ impl PlayHead {
     }
 }
 
+/// How the wave moves. A kick lifts the levels by half the graph from one frame to the next, and the eye takes that for a
+/// stutter at any frame rate. So each point hangs on a spring that never swings past its goal: it follows a hit within
+/// a tenth of a second, and sinks back more slowly.
+pub struct Motion {
+    height: Levels,
+    speed: Levels,
+}
+
+/// How stiff the spring is on the way up and on the way down, per second.
+const UP: f32 = 38.0;
+const DOWN: f32 = 14.0;
+/// Below this a point lies on the ground.
+const STILL: f32 = 0.004;
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self { height: [0.0; POINTS], speed: [0.0; POINTS] }
+    }
+}
+
+impl Motion {
+    pub fn height(&self) -> &Levels {
+        &self.height
+    }
+
+    pub fn at_rest(&self) -> bool {
+        self.height == [0.0; POINTS]
+    }
+
+    /// Moves every point towards `goal` for the time that has `passed`.
+    pub fn follow(&mut self, goal: &Levels, passed: Duration) {
+        // After a pause there is nothing to be smooth about.
+        let passed = passed.as_secs_f32().min(0.1);
+        // Short steps keep the spring true at any frame rate.
+        let steps = (passed / 0.004).ceil().max(1.0);
+        let time = passed / steps;
+        for ((height, speed), goal) in self.height.iter_mut().zip(&mut self.speed).zip(goal) {
+            for _ in 0..steps as usize {
+                let stiff = if goal > height { UP } else { DOWN };
+                *speed += (stiff * stiff * (goal - *height) - 2.0 * stiff * *speed) * time;
+                *height = (*height + *speed * time).clamp(0.0, 1.0);
+            }
+            if *goal == 0.0 && *height < STILL {
+                (*height, *speed) = (0.0, 0.0);
+            }
+        }
+    }
+}
+
 fn listen(shared: &Shared) {
     let name = meter_name();
     // "Internal" keeps this out of the desktop's list of recording apps: it is a level meter, not a recording. "Passive"
@@ -299,6 +348,38 @@ mod tests {
             let top = (0..POINTS).max_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap();
             let octaves = (point_hz(top) / f64::from(hz)).log2().abs();
             assert!(octaves < 0.25, "{hz} Hz showed up at {:.0} Hz", point_hz(top));
+        }
+    }
+
+    fn run(motion: &mut Motion, goal: f32, frames: u32, rate: u32) -> Vec<f32> {
+        let step = |_| {
+            motion.follow(&[goal; POINTS], Duration::from_secs(1) / rate);
+            motion.height()[0]
+        };
+        (0..frames).map(step).collect()
+    }
+
+    #[test]
+    fn a_hit_lifts_the_wave_quickly_but_never_in_one_jump() {
+        let mut motion = Motion::default();
+        let up = run(&mut motion, 1.0, 60, 60);
+        let mut before = 0.0;
+        for height in &up {
+            assert!(*height >= before && *height <= 1.0, "it wavers: {up:?}");
+            assert!(height - before < 0.25, "a jump of {} in one frame", height - before);
+            before = *height;
+        }
+        assert!(up[5] > 0.85, "slow: {} after a tenth of a second", up[5]);
+        let down = run(&mut motion, 0.0, 60, 60);
+        assert!(down.windows(2).all(|w| w[1] <= w[0]), "{down:?}");
+        assert!(motion.at_rest(), "{} is left after a second", down[59]);
+    }
+
+    #[test]
+    fn it_moves_the_same_at_any_frame_rate() {
+        let after = |rate: u32| *run(&mut Motion::default(), 0.8, rate / 10, rate).last().unwrap();
+        for rate in [30, 60, 120, 240] {
+            assert!((after(rate) - after(1000)).abs() < 0.03, "{rate}: {} and {}", after(rate), after(1000));
         }
     }
 

@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-29
+
+### Changed
+
+- The wave glides instead of jumping. A kick used to lift it by up to half the graph in a single frame, which looked like a stutter at any frame rate.
+- The edge of the wave is smooth on steep slopes, where it used to show small steps.
+- The wave takes a fifth less processor time, and in GNOME's power saver mode it draws half as many frames.
+
 ## [0.1.3] - 2026-12-29
 
 ### Fixed

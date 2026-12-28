@@ -237,7 +237,12 @@ impl EqView {
         let grid = Layer::kept("eq-grid", draw_grid);
         let crest = self.imp().crest.clone();
         let wave = Layer::moving("eq-wave", move |snapshot, width, height, color| {
-            draw_wave(snapshot, Plot { width, height }, color, &crest.borrow());
+            let ink = gdk::RGBA::new(color.red(), color.green(), color.blue(), color.alpha() * 0.5);
+            let floor = Plot { width, height }.y(-GAIN_LIMIT);
+            for (x, wide, y) in columns(&crest.borrow(), width) {
+                let area = graphene::Rect::new(x as f32, y as f32, wide as f32, (floor - y).max(0.0) as f32);
+                snapshot.append_color(&ink, &area);
+            }
         });
         let gains = self.imp().gains.clone();
         let curve = Layer::kept("eq-curve", move |cr, width, height, color| {
@@ -328,29 +333,25 @@ fn edge(points: &[f64], at: f64) -> f64 {
     0.5 * (1.0 - t) * (1.0 - t) * before + (0.5 + t * (1.0 - t)) * points[i] + 0.5 * t * t * after
 }
 
-/// The wave, as columns the graphics card draws with soft ends: plain ones two pixels wide for the body, and finer ones
-/// for the edge. It fades towards the bottom because the `eq-fade` layer lies over it; a gradient in every column would
-/// cost four times as much.
-fn draw_wave(snapshot: &gtk::Snapshot, plot: Plot, color: gdk::RGBA, crest: &[f64]) {
-    if crest.len() != POINTS {
-        return;
-    }
-    let floor = plot.y(-GAIN_LIMIT) as f32;
-    let ink = |alpha: f32| gdk::RGBA::new(color.red(), color.green(), color.blue(), color.alpha() * alpha);
-    let (body, line) = (ink(0.50), ink(0.55));
-    let step = (POINTS - 1) as f64 / plot.width;
-    let height = |x: i32| edge(crest, f64::from(x).min(plot.width) * step) as f32;
-    let mut left = height(0);
-    for x in 0..plot.width as i32 {
-        if x % 2 == 0 {
-            let y = height(x + 1);
-            snapshot.append_color(&body, &graphene::Rect::new(x as f32, y, 2.0, (floor - y).max(0.0)));
+/// The wave as plain columns: where each starts, how wide it is, and the height of its top. The graphics card draws them
+/// with soft ends. A column is one pixel wide on a slope, so the edge has no steps to see, and up to three where the wave
+/// is nearly level: GTK's work grows with their number. The wave fades towards the bottom because the `eq-fade` layer
+/// lies over it; a gradient in every column would cost four times as much.
+fn columns(crest: &[f64], width: f64) -> impl Iterator<Item = (f64, f64, f64)> + '_ {
+    let step = (POINTS - 1) as f64 / width.max(1.0);
+    let height = move |x: f64| edge(crest, x.min(width) * step);
+    let mut x = 0.0;
+    std::iter::from_fn(move || {
+        if crest.len() != POINTS || x >= width {
+            return None;
         }
-        let right = height(x + 1);
-        let tall = 1.2 + (right - left).abs();
-        snapshot.append_color(&line, &graphene::Rect::new(x as f32, (left + right - tall) / 2.0, 1.0, tall));
-        left = right;
-    }
+        // Over a wide column the edge may climb a little over half a pixel.
+        let climb = (height(x + 1.0) - height(x)).abs();
+        let wide = (0.6 / climb.max(0.01)).clamp(1.0, 3.0).floor().min(width - x);
+        let column = (x, wide, height(x + wide / 2.0));
+        x += wide;
+        Some(column)
+    })
 }
 
 #[cfg(test)]
@@ -375,6 +376,23 @@ mod tests {
         assert!((0..=(POINTS - 1) * 4).all(|i| (edge(&flat, i as f64 / 4.0) - 7.0).abs() < 1e-9));
         let ramp: Vec<f64> = (0..POINTS).map(|i| i as f64).collect();
         assert!((edge(&ramp, 10.25) - 10.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn columns_cover_the_graph_without_steps() {
+        let hill: Vec<f64> = (0..POINTS).map(|i| 150.0 + 120.0 * (i as f64 * 0.16).sin()).collect();
+        let all: Vec<_> = columns(&hill, 750.5).collect();
+        let end = all.iter().fold(0.0, |x, (at, wide, _)| {
+            assert!((x - at).abs() < 1e-6 && *wide > 0.0, "a gap at {at}");
+            at + wide
+        });
+        assert!((end - 750.5).abs() < 1e-6);
+        // From one column to the next the edge climbs no more than its slope over one pixel, or about one pixel.
+        let steepest = hill.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max) * 127.0 / 750.5;
+        assert!(all.windows(2).all(|w| (w[1].2 - w[0].2).abs() <= steepest.max(1.0) * 1.4));
+        assert!(columns(&[100.0; POINTS], 750.0).count() <= 250, "a level wave needs few columns");
+        assert_eq!(columns(&[], 750.0).count(), 0);
+        assert_eq!(columns(&hill, 0.0).count(), 0);
     }
 
     #[test]

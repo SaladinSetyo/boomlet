@@ -1,6 +1,6 @@
 [package]
 name = "boomlet"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 rust-version = "1.85"
 description = "Speaker tuning for the MSI Prestige 16 AI+ on Linux, with an equalizer you can see and drag"
@@ -12,6 +12,7 @@ build = "build.rs"
 [dependencies]
 adw = { package = "libadwaita", version = "0.8", features = ["v1_7"] }
 gettext-rs = { version = "0.7", features = ["gettext-system"] }
+gio = { version = "0.21", features = ["v2_70"] }   # for the power saver mode
 gtk = { package = "gtk4", version = "0.10", features = ["v4_18"] }
 async-channel = "2"
 realfft = "3"

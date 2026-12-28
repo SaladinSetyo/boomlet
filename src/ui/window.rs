@@ -7,17 +7,17 @@ use adw::prelude::*;
 use boomlet::pipewire::{Output, Status};
 use boomlet::preset::{self, BadName, BuiltIn, Preset};
 use boomlet::settings::Settings;
-use boomlet::spectrum::{Levels, Meter, PlayHead, POINTS};
+use boomlet::spectrum::{Meter, Motion, PlayHead, POINTS};
 use boomlet::store;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// After this long the wave has fallen to a third when the sound stops.
-const FALL: Duration = Duration::from_millis(170);
-/// The wave is drawn with the screen, up to about 60 times a second. A 120 Hz screen skips every other frame.
+/// The wave is drawn with the screen, up to about 60 times a second; a 120 Hz screen skips every other frame. In GNOME's
+/// power saver mode it is half of that.
 const FRAME: Duration = Duration::from_millis(13);
+const FRAME_SAVING: Duration = Duration::from_millis(29);
 /// How often a resting wave looks whether there is sound again.
 const LISTEN: Duration = Duration::from_millis(80);
 /// After this long without a change by hand, the file is right and the window follows it.
@@ -51,7 +51,8 @@ pub struct Window {
     worker: RefCell<Worker>,
     meter: RefCell<Option<Meter>>,
     head: RefCell<PlayHead>,
-    wave: Cell<Levels>,
+    wave: RefCell<Motion>,
+    power: gio::PowerProfileMonitor,
     /// When the wave was last drawn; `None` while it rests.
     drawn: Cell<Option<Instant>>,
     watch: RefCell<Option<gio::FileMonitor>>,
@@ -248,7 +249,8 @@ impl Window {
             worker: RefCell::new(Worker::start(events)),
             meter: RefCell::new(None),
             head: RefCell::default(),
-            wave: Cell::new([0.0; POINTS]),
+            wave: RefCell::default(),
+            power: gio::PowerProfileMonitor::get_default(),
             drawn: Cell::new(None),
             watch: RefCell::new(None),
         });
@@ -554,27 +556,17 @@ impl Window {
     }
 
     fn move_wave(&self, now: Instant) -> glib::ControlFlow {
-        let passed = self.drawn.get().map_or(FRAME, |drawn| now.saturating_duration_since(drawn));
-        if passed < FRAME {
+        let frame = if self.power.is_power_saver_enabled() { FRAME_SAVING } else { FRAME };
+        let passed = self.drawn.get().map_or(frame, |drawn| now.saturating_duration_since(drawn));
+        if passed < frame {
             return glib::ControlFlow::Continue;
         }
-        let heard = self.meter.borrow().as_ref().and_then(|meter| self.head.borrow_mut().levels(meter, now));
-        let left = (-passed.as_secs_f32() / FALL.as_secs_f32()).exp();
-        let before = self.wave.get();
-        let next: Levels = std::array::from_fn(|i| {
-            let level = heard.map_or(0.0, |heard| heard[i]).max(before[i] * left);
-            if level < 0.004 {
-                0.0
-            } else {
-                level
-            }
-        });
-        if next != before {
-            self.wave.set(next);
-            self.eq.show_levels(&next);
-        }
-        let quiet = heard.is_none() || !self.meter.borrow().as_ref().is_some_and(Meter::hears);
-        if quiet && next == [0.0; POINTS] {
+        let meter = self.meter.borrow();
+        let heard = meter.as_ref().and_then(|meter| self.head.borrow_mut().levels(meter, now));
+        let mut wave = self.wave.borrow_mut();
+        wave.follow(&heard.unwrap_or([0.0; POINTS]), passed);
+        self.eq.show_levels(wave.height());
+        if wave.at_rest() && !meter.as_ref().is_some_and(Meter::hears) {
             self.drawn.set(None);
             return glib::ControlFlow::Break;
         }

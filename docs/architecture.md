@@ -54,6 +54,10 @@ flowchart LR
 
 **Always connected.** The reader runs as long as the window exists, also while it is hidden, and costs about 0.2% of a core. Starting it when the window came back took long enough to notice. The drawing does stop: it follows the screen's frame clock, which rests with a hidden window, and a wave with nothing to show lets the clock go.
 
-**Drawn by the graphics card.** The wave is a row of plain columns, and the fade over it is one still layer. The line and the grid are painted once and kept as pictures. On a 120 Hz screen at double scale, painting the wave on the processor took 34% of a core at 60 frames a second; this takes 12%.
+**No jumps.** A kick lifts the levels by half the graph from one frame to the next, and the eye takes that for a stutter at any frame rate. So each point hangs on a spring that never swings past its goal (`Motion`): it follows a hit within a tenth of a second and sinks back more slowly.
+
+**Drawn by the graphics card.** The wave is a row of plain columns, and the fade over it is one still layer. The line and the grid are painted once and kept as pictures. Painting the wave on the processor took about three times as long.
+
+**What it costs.** With music playing and the window in view, about 3% of one core at full clock speed, for up to 60 frames a second. In GNOME's power saver mode it draws half as many. Tools that show a share of the time, such as `top`, show 10% or more, because a processor with so little to do slows itself down; compare such numbers only at the same clock speed.
 
 The wave is not shown when animations are turned off in the system settings.
