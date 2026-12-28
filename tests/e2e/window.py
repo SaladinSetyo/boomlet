@@ -137,11 +137,10 @@ def press(name, kind=("button", "radio button", "toggle button", "switch")):
     time.sleep(0.2)
 
 
-def focus(name):
-    """Tabs to a slider, as someone without a pointer would."""
-    node = find(name, "slider")
-    for _ in range(30):
-        if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+def focus(name, role="slider"):
+    """Tabs to a control, as someone without a pointer would."""
+    for _ in range(40):
+        if any(n.get_state_set().contains(Atspi.StateType.FOCUSED) and n.get_name() == name and role in (None, n.get_role_name()) for n in everything()):
             return
         key("Tab")
     check(False, f"Tab reaches {name}")
@@ -149,6 +148,12 @@ def focus(name):
 
 def texts():
     return [n.get_name() for n in everything() if n.get_state_set().contains(Atspi.StateType.SHOWING) and n.get_name()]
+
+
+def written():
+    """What stands in text boxes, which do not carry their text as a name."""
+    boxes = [n.get_text_iface() for n in everything() if n.get_text_iface() and n.get_state_set().contains(Atspi.StateType.SHOWING)]
+    return [Atspi.Text.get_text(b, 0, Atspi.Text.get_character_count(b)) for b in boxes]
 
 
 # ----- the truth: the file and PipeWire -----
@@ -290,6 +295,23 @@ def main():
     os.kill(int(open(os.environ["BOOMLET_SANDBOX"] + "/effect.pid").read()), 15)
     check(until(lambda: find("Start Effect"), 6), "when the effect stops, the window says so and offers to start it")
     picture("8-stopped")
+
+    press("Main Menu")
+    time.sleep(0.4)
+    key("Return")                                            # the first entry is chosen already
+    check(until(lambda: find("What’s New") and find("Details")), "About has a page on what is new and one with details")
+    time.sleep(0.6)
+    picture("15-about")
+    for page, text in (("Details", "Boomlet shapes everything"), ("What’s New", "Version ")):
+        focus(page, None)
+        key("Return")
+        check(until(lambda: any(text in t for t in texts() + written())), f"the page {page} opens")
+        time.sleep(0.6)
+        picture("16-about-" + page.split()[0].lower().strip("’s"))
+        key("Escape")
+        time.sleep(0.6)
+    key("Escape")
+    time.sleep(0.5)
 
     key("Control", "q")
     try:

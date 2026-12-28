@@ -8,7 +8,7 @@ use adw::subclass::prelude::*;
 use boomlet::response::curve_db;
 use boomlet::settings::{Gains, BANDS, BAND_COUNT, GAIN_LIMIT};
 use boomlet::spectrum::{point_hz, Levels, HIGH_HZ, LOW_HZ, POINTS};
-use gtk::{cairo, gdk, glib};
+use gtk::{cairo, gdk, glib, graphene};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
@@ -50,6 +50,7 @@ struct Labels {
 }
 
 struct Parts {
+    fade: gtk::Box,
     grid: Layer,
     wave: Layer,
     curve: Layer,
@@ -70,7 +71,7 @@ mod imp {
         pub(super) levels: Cell<Option<Levels>>,
         /// The line at each point of the wave, for the current gains and height; working it out is slow.
         pub(super) ceiling: RefCell<Vec<f64>>,
-        pub(super) crest: Rc<RefCell<Vec<(f64, f64)>>>,
+        pub(super) crest: Rc<RefCell<Vec<f64>>>,
         pub(super) changed: RefCell<Option<Changed>>,
     }
 
@@ -126,6 +127,8 @@ mod imp {
             for area in [&parts.grid, &parts.wave, &parts.curve] {
                 area.size_allocate(&gtk::Allocation::new(LEFT, TOP, w, h), -1);
             }
+            let (from, to) = (plot.y(10.0) as i32, plot.y(-GAIN_LIMIT) as i32 + 1);
+            parts.fade.size_allocate(&gtk::Allocation::new(LEFT, TOP + from, w, (to - from).max(0)), -1);
             self.ceiling.borrow_mut().clear();
             self.obj().lift_wave();
             for (label, db) in parts.axis.iter().zip(AXIS) {
@@ -211,13 +214,9 @@ impl EqView {
         let mut crest = imp.crest.borrow_mut();
         crest.clear();
         if levels.iter().any(|l| *l > 0.0) {
-            let points = ceiling.iter().zip(levels).enumerate();
-            crest.extend(
-                points.map(|(i, (line, level))| (plot.x(point_hz(i)), floor - (floor - line) * f64::from(level))),
-            );
+            crest.extend(ceiling.iter().zip(levels).map(|(line, level)| floor - (floor - line) * f64::from(level)));
         }
-        let top = crest.iter().fold(floor, |top, (_, y)| top.min(*y));
-        parts.wave.repaint_from(top as i32 - 2);
+        parts.wave.repaint();
     }
 
     fn build(&self) {
@@ -226,18 +225,21 @@ impl EqView {
             label.set_parent(self);
             label
         };
-        let grid = Layer::new("eq-grid", draw_grid);
+        let grid = Layer::kept("eq-grid", draw_grid);
         let crest = self.imp().crest.clone();
-        let wave = Layer::new("eq-wave", move |cr, w, h, color| {
-            draw_wave(cr, Plot { width: w, height: h }, color, &crest.borrow())
+        let wave = Layer::moving("eq-wave", move |snapshot, width, height, color| {
+            draw_wave(snapshot, Plot { width, height }, color, &crest.borrow());
         });
         let gains = self.imp().gains.clone();
-        let curve = Layer::new("eq-curve", move |cr, w, h, color| {
-            draw_curve(cr, Plot { width: w, height: h }, color, &gains.get())
+        let curve = Layer::kept("eq-curve", move |cr, width, height, color| {
+            draw_curve(cr, Plot { width, height }, color, &gains.get());
         });
-        for layer in [&grid, &wave, &curve] {
-            layer.set_parent(self);
-        }
+        let fade = gtk::Box::builder().css_classes(["eq-fade"]).can_target(false).build();
+        // From back to front.
+        wave.set_parent(self);
+        fade.set_parent(self);
+        grid.set_parent(self);
+        curve.set_parent(self);
 
         let axis = AXIS.iter().map(|db| label(&format!("{} dB", short_db(*db).replace(".0", "")), "eq-axis")).collect();
         let names =
@@ -265,7 +267,7 @@ impl EqView {
                 band
             })
             .collect();
-        let _ = self.imp().parts.set(Parts { grid, wave, curve, axis, bands, labels });
+        let _ = self.imp().parts.set(Parts { fade, grid, wave, curve, axis, bands, labels });
     }
 
     fn band_moved(&self, index: usize, gain: f64) {
@@ -308,38 +310,36 @@ fn draw_curve(cr: &cairo::Context, plot: Plot, color: gdk::RGBA, gains: &Gains) 
     let _ = cr.stroke();
 }
 
-/// Draws through the middle of each pair of points, bending at the points, so the wave has no corners.
-fn follow(cr: &cairo::Context, points: &[(f64, f64)]) {
-    let Some((&first, &last)) = points.first().zip(points.last()) else { return };
-    cr.line_to(first.0, first.1);
-    let mut at = first;
-    for pair in points.windows(2) {
-        let (bend, middle) = (pair[0], ((pair[0].0 + pair[1].0) / 2.0, (pair[0].1 + pair[1].1) / 2.0));
-        let near = |end: (f64, f64)| (end.0 + (bend.0 - end.0) * 2.0 / 3.0, end.1 + (bend.1 - end.1) * 2.0 / 3.0);
-        let (a, b) = (near(at), near(middle));
-        cr.curve_to(a.0, a.1, b.0, b.1, middle.0, middle.1);
-        at = middle;
-    }
-    cr.line_to(last.0, last.1);
+/// The height of the wave's edge at `at`, counted in points: a smooth curve that bends at the points and has no corners.
+fn edge(points: &[f64], at: f64) -> f64 {
+    let last = points.len() - 1;
+    let i = (at.round() as usize).min(last);
+    let t = at - i as f64 + 0.5;
+    let (before, after) = (points[i.saturating_sub(1)], points[(i + 1).min(last)]);
+    0.5 * (1.0 - t) * (1.0 - t) * before + (0.5 + t * (1.0 - t)) * points[i] + 0.5 * t * t * after
 }
 
-fn draw_wave(cr: &cairo::Context, plot: Plot, color: gdk::RGBA, crest: &[(f64, f64)]) {
-    if crest.is_empty() {
+/// The wave, as columns the graphics card draws with soft ends: plain ones two pixels wide for the body, and finer ones
+/// for the edge. It fades towards the bottom because the `eq-fade` layer lies over it; a gradient in every column would
+/// cost four times as much.
+fn draw_wave(snapshot: &gtk::Snapshot, plot: Plot, color: gdk::RGBA, crest: &[f64]) {
+    if crest.len() != POINTS {
         return;
     }
-    let floor = plot.y(-GAIN_LIMIT);
-    let (r, g, b) = (color.red().into(), color.green().into(), color.blue().into());
-    let fade = cairo::LinearGradient::new(0.0, plot.y(10.0), 0.0, floor);
-    fade.add_color_stop_rgba(0.0, r, g, b, 0.50);
-    fade.add_color_stop_rgba(1.0, r, g, b, 0.10);
-    cr.move_to(0.0, floor);
-    follow(cr, crest);
-    cr.line_to(plot.width, floor);
-    cr.close_path();
-    let _ = cr.set_source(&fade);
-    let _ = cr.fill();
-    follow(cr, crest);
-    ink(cr, color, 0.55);
-    cr.set_line_width(1.2);
-    let _ = cr.stroke();
+    let floor = plot.y(-GAIN_LIMIT) as f32;
+    let ink = |alpha: f32| gdk::RGBA::new(color.red(), color.green(), color.blue(), color.alpha() * alpha);
+    let (body, line) = (ink(0.50), ink(0.55));
+    let step = (POINTS - 1) as f64 / plot.width;
+    let height = |x: i32| edge(crest, f64::from(x).min(plot.width) * step) as f32;
+    let mut left = height(0);
+    for x in 0..plot.width as i32 {
+        if x % 2 == 0 {
+            let y = height(x + 1);
+            snapshot.append_color(&body, &graphene::Rect::new(x as f32, y, 2.0, (floor - y).max(0.0)));
+        }
+        let right = height(x + 1);
+        let tall = 1.2 + (right - left).abs();
+        snapshot.append_color(&line, &graphene::Rect::new(x as f32, (left + right - tall) / 2.0, 1.0, tall));
+        left = right;
+    }
 }

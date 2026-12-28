@@ -7,17 +7,19 @@ use adw::prelude::*;
 use boomlet::pipewire::{Output, Status};
 use boomlet::preset::{self, BadName, BuiltIn, Preset};
 use boomlet::settings::Settings;
-use boomlet::spectrum::{Levels, Meter, POINTS};
+use boomlet::spectrum::{Levels, Meter, PlayHead, POINTS};
 use boomlet::store;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// How much of the wave is left after one frame when the sound stops.
-const FALL: f32 = 0.8;
-/// 20 frames a second: smooth enough for a wave, and every frame costs power.
-const FRAME: Duration = Duration::from_millis(50);
+/// After this long the wave has fallen to a third when the sound stops.
+const FALL: Duration = Duration::from_millis(170);
+/// The wave is drawn with the screen, up to about 60 times a second. A 120 Hz screen skips every other frame.
+const FRAME: Duration = Duration::from_millis(13);
+/// How often a resting wave looks whether there is sound again.
+const LISTEN: Duration = Duration::from_millis(80);
 /// After this long without a change by hand, the file is right and the window follows it.
 const HAND_RESTS: Duration = Duration::from_millis(1500);
 /// The three presets with a place of their own; Flat sits with the saved ones.
@@ -48,7 +50,10 @@ pub struct Window {
     switching: Cell<u32>,
     worker: RefCell<Worker>,
     meter: RefCell<Option<Meter>>,
+    head: RefCell<PlayHead>,
     wave: Cell<Levels>,
+    /// When the wave was last drawn; `None` while it rests.
+    drawn: Cell<Option<Instant>>,
     watch: RefCell<Option<gio::FileMonitor>>,
 }
 
@@ -242,7 +247,9 @@ impl Window {
             switching: Cell::new(0),
             worker: RefCell::new(Worker::start(events)),
             meter: RefCell::new(None),
+            head: RefCell::default(),
             wave: Cell::new([0.0; POINTS]),
+            drawn: Cell::new(None),
             watch: RefCell::new(None),
         });
         this.connect(app);
@@ -478,7 +485,7 @@ impl Window {
                         this.read_file();
                     }
                 );
-                glib::timeout_add_local_once(HAND_RESTS - rested + FRAME, again);
+                glib::timeout_add_local_once(HAND_RESTS - rested + LISTEN, again);
             }
             return;
         }
@@ -488,18 +495,13 @@ impl Window {
         }
     }
 
-    /// Runs the wave while the window can be seen.
+    /// Starts the wave, and tells the worker whether anyone can see the window.
     fn follow_sound(self: &Rc<Self>) {
         let look = glib::clone!(
             #[weak(rename_to = this)]
             self,
             move || {
-                let seen = this.window.is_mapped() && !this.window.is_suspended();
-                let moving = this.window.settings().is_gtk_enable_animations();
-                this.worker.borrow().send(Job::Watch(seen));
-                if seen != this.meter.borrow().is_some() {
-                    this.meter.replace((seen && moving).then(Meter::start));
-                }
+                this.worker.borrow().send(Job::Watch(this.window.is_mapped() && !this.window.is_suspended()));
             }
         );
         self.window.connect_map({
@@ -511,26 +513,56 @@ impl Window {
             move |_| look()
         });
         self.window.connect_suspended_notify(move |_| look());
+
+        self.meter.replace(Some(Meter::start()));
         glib::timeout_add_local(
-            FRAME,
+            LISTEN,
             glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 #[upgrade_or]
                 glib::ControlFlow::Break,
                 move || {
-                    this.move_wave();
+                    this.wake_wave();
                     glib::ControlFlow::Continue
                 }
             ),
         );
     }
 
-    fn move_wave(&self) {
-        let now = self.meter.borrow().as_ref().and_then(Meter::levels).unwrap_or([0.0; POINTS]);
+    /// Sets the wave moving when there is sound. While it moves it follows the screen, which stops by itself when the
+    /// window is hidden; while it rests, the screen is left alone and nothing is drawn.
+    fn wake_wave(self: &Rc<Self>) {
+        let wanted = self.window.settings().is_gtk_enable_animations();
+        if self.drawn.get().is_some() || !wanted || !self.meter.borrow().as_ref().is_some_and(Meter::hears) {
+            return;
+        }
+        self.drawn.set(Some(Instant::now() - FRAME));
+        self.eq.add_tick_callback(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move |_, clock| {
+                // The moment this frame will be seen, which is steadier than the moment this runs.
+                let ahead = (clock.frame_time() - glib::monotonic_time()).clamp(-50_000, 50_000);
+                let now = Instant::now();
+                let away = Duration::from_micros(ahead.unsigned_abs());
+                this.move_wave(if ahead < 0 { now - away } else { now + away })
+            }
+        ));
+    }
+
+    fn move_wave(&self, now: Instant) -> glib::ControlFlow {
+        let passed = self.drawn.get().map_or(FRAME, |drawn| now.saturating_duration_since(drawn));
+        if passed < FRAME {
+            return glib::ControlFlow::Continue;
+        }
+        let heard = self.meter.borrow().as_ref().and_then(|meter| self.head.borrow_mut().levels(meter, now));
+        let left = (-passed.as_secs_f32() / FALL.as_secs_f32()).exp();
         let before = self.wave.get();
         let next: Levels = std::array::from_fn(|i| {
-            let level = now[i].max(before[i] * FALL);
+            let level = heard.map_or(0.0, |heard| heard[i]).max(before[i] * left);
             if level < 0.004 {
                 0.0
             } else {
@@ -541,6 +573,13 @@ impl Window {
             self.wave.set(next);
             self.eq.show_levels(&next);
         }
+        let quiet = heard.is_none() || !self.meter.borrow().as_ref().is_some_and(Meter::hears);
+        if quiet && next == [0.0; POINTS] {
+            self.drawn.set(None);
+            return glib::ControlFlow::Break;
+        }
+        self.drawn.set(Some(now));
+        glib::ControlFlow::Continue
     }
 
     fn presets_popover(self: &Rc<Self>) -> gtk::Popover {
@@ -718,16 +757,29 @@ impl Window {
     }
 
     fn show_about(self: &Rc<Self>) {
-        let about = adw::AboutDialog::builder()
-            .application_name("Boomlet")
-            .application_icon(APP_ID)
-            .version(env!("CARGO_PKG_VERSION"))
-            .developer_name("Saladin Setyo")
-            .comments(gettext("Speaker tuning for the MSI Prestige 16 AI+"))
-            .website(env!("CARGO_PKG_REPOSITORY"))
-            .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
-            .license_type(gtk::License::Gpl30)
-            .build();
+        // Name, version, license, links and what is new come from the same file software centres read.
+        let about = adw::AboutDialog::from_appdata(
+            "/io/github/SaladinSetyo/Boomlet/metainfo.xml",
+            Some(env!("CARGO_PKG_VERSION")),
+        );
+        about.set_application_icon(APP_ID);
+        about.set_version(env!("CARGO_PKG_VERSION"));
+        about.set_copyright("© 2026 Saladin Setyo");
+        about.set_developers(&["Saladin Setyo https://github.com/SaladinSetyo"]);
+        about.set_comments(
+            &[
+                gettext("Boomlet shapes everything the laptop's speaker plays: music gets round bass and kicks that land, films keep clear dialogue, and voices stay up front. Headphones and other outputs are left alone."),
+                gettext("PipeWire does the work, with filters it already has. Boomlet sets them up and changes them while the sound plays. The effect keeps working when this window is closed, and is on again at every login."),
+                gettext("The wave shows how loud each frequency is in what goes to the speaker, and the line above it is your equalizer. It never uses the microphone, and nothing is recorded or sent anywhere."),
+                gettext("Boomlet is made for one laptop, the MSI Prestige 16 AI+, and tuned by measuring its speaker and by ear."),
+            ]
+            .join("\n\n"),
+        );
+        about.add_link(&gettext("Documentation"), concat!(env!("CARGO_PKG_REPOSITORY"), "#documentation"));
+        about.add_link(
+            &gettext("What the speaker can do"),
+            concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/speaker.md"),
+        );
         about.present(Some(&self.window));
     }
 }

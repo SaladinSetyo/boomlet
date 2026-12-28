@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/io/github/SaladinSetyo/Boomlet">
     <file>style.css</file>
+    <file alias="metainfo.xml" preprocess="xml-stripblanks">io.github.SaladinSetyo.Boomlet.metainfo.xml</file>
     <file alias="icons/scalable/actions/boomlet-mark-symbolic.svg" preprocess="xml-stripblanks">icons/hicolor/symbolic/apps/io.github.SaladinSetyo.Boomlet-symbolic.svg</file>
   </gresource>
 </gresources>

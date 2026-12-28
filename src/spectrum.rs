@@ -17,7 +17,6 @@ pub const LOW_HZ: f64 = 32.0;
 pub const HIGH_HZ: f64 = 20_000.0;
 const RATE: usize = 48_000;
 const SIZE: usize = 4096;
-const STEP: usize = RATE / 20;
 /// Levels that touch the bottom and the top of the wave, in dB, after `TILT` evens out music's fall towards treble.
 const FLOOR_DB: f32 = -60.0;
 const RANGE_DB: f32 = 46.0;
@@ -86,26 +85,70 @@ fn smooth(levels: &Levels) -> Levels {
     })
 }
 
+/// The last third of a second of sound, and when its newest part arrived.
+struct Tape {
+    samples: Vec<f32>,
+    /// How many samples have ever arrived; the newest one is `end - 1`.
+    end: u64,
+    at: Option<Instant>,
+    /// When something louder than silence last arrived. A speaker that is awake sends silence too.
+    loud: Option<Instant>,
+    /// The largest number of samples that came in one piece lately. PipeWire delivers sound in blocks.
+    block: f64,
+}
+
+const TAPE: usize = 16_384;
+/// Nothing for this long means the speaker is silent or asleep.
+const SILENT: Duration = Duration::from_millis(250);
+
+/// Below this (-80 dB) nothing would show.
+const QUIET: f32 = 1e-4;
+
+impl Default for Tape {
+    fn default() -> Self {
+        Self { samples: vec![0.0; TAPE], end: 0, at: None, loud: None, block: 0.0 }
+    }
+}
+
+impl Tape {
+    fn add(&mut self, new: impl ExactSizeIterator<Item = f32>, now: Instant) {
+        self.block = (self.block * 0.99).max(new.len().min(TAPE / 2) as f64);
+        for sample in new {
+            if sample.abs() > QUIET {
+                self.loud = Some(now);
+            }
+            self.samples[(self.end % TAPE as u64) as usize] = sample;
+            self.end += 1;
+        }
+        self.at = Some(now);
+    }
+
+    /// The `SIZE` samples that end at `position`.
+    fn until(&self, position: u64) -> Vec<f32> {
+        let from = position.saturating_sub(SIZE as u64);
+        (from..from + SIZE as u64).map(|i| self.samples[(i % TAPE as u64) as usize]).collect()
+    }
+}
+
 struct Shared {
-    latest: Mutex<Option<(Instant, Levels)>>,
+    tape: Mutex<Tape>,
     child: Mutex<Option<Child>>,
     stop: AtomicBool,
 }
 
-/// Listens to the speaker output on its own thread until dropped.
+/// Listens to the speaker output on its own thread until dropped. It costs next to nothing while nobody looks, so it
+/// stays connected, and the wave is there the moment the window is.
 pub struct Meter(Arc<Shared>);
 
 impl Meter {
     pub fn start() -> Self {
-        let shared =
-            Arc::new(Shared { latest: Mutex::new(None), child: Mutex::new(None), stop: AtomicBool::new(false) });
-        let (worker, keeper) = (shared.clone(), shared.clone());
-        thread::spawn(move || keep_connected(&keeper));
+        let shared = Arc::new(Shared { tape: Mutex::default(), child: Mutex::new(None), stop: AtomicBool::new(false) });
+        let worker = shared.clone();
         thread::spawn(move || {
             while !worker.stop.load(Ordering::Relaxed) {
                 listen(&worker);
                 // PipeWire restarted or the speaker is gone: try again a little later.
-                for _ in 0..20 {
+                for _ in 0..10 {
                     if worker.stop.load(Ordering::Relaxed) {
                         return;
                     }
@@ -116,10 +159,9 @@ impl Meter {
         Self(shared)
     }
 
-    /// What is playing now; `None` when nothing has arrived for a moment, as when the speaker sleeps.
-    pub fn levels(&self) -> Option<Levels> {
-        let latest = self.0.latest.lock().ok()?;
-        latest.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_millis(150)).map(|(_, levels)| *levels)
+    /// Whether there is sound right now, and not only silence.
+    pub fn hears(&self) -> bool {
+        self.0.tape.lock().is_ok_and(|tape| tape.loud.is_some_and(|at| at.elapsed() < SILENT))
     }
 }
 
@@ -133,11 +175,57 @@ impl Drop for Meter {
     }
 }
 
+/// Follows the sound for the screen. Sound arrives in blocks and the screen draws at its own pace; showing each block
+/// when it lands makes the wave stutter. So a play head moves over the tape at an even speed, just far enough behind
+/// that there is always sound under it.
+#[derive(Default)]
+pub struct PlayHead {
+    analyzer: Analyzer,
+    position: f64,
+    before: Option<Instant>,
+}
+
+impl PlayHead {
+    /// What the speaker plays at `now`; `None` while it is silent.
+    pub fn levels(&mut self, meter: &Meter, now: Instant) -> Option<Levels> {
+        let samples = {
+            let tape = meter.0.tape.lock().ok()?;
+            let position = self.advance(&tape, now)?;
+            tape.until(position)
+        };
+        Some(self.analyzer.levels(&samples))
+    }
+
+    fn advance(&mut self, tape: &Tape, now: Instant) -> Option<u64> {
+        let rate = RATE as f64;
+        let age = now.saturating_duration_since(tape.at?);
+        if age > SILENT {
+            self.before = None;
+            return None;
+        }
+        // Where the sound is by now if it kept flowing evenly since the last block, less one block and 8 ms to spare.
+        let flowing = tape.end as f64 + (age.as_secs_f64() * rate).min(tape.block);
+        let goal = flowing - tape.block - rate * 0.008;
+        let passed = self.before.replace(now).map(|before| now.saturating_duration_since(before).as_secs_f64());
+        self.position = match passed {
+            // Close by: keep an even pace and lean towards the goal. Far off, as after the window was hidden: go there.
+            Some(passed) if (goal - self.position - passed * rate).abs() < rate * 0.1 => {
+                let even = self.position + passed * rate;
+                even + (goal - even) * (passed * 3.0).min(1.0)
+            }
+            _ => goal,
+        };
+        Some(self.position.clamp(0.0, tape.end as f64) as u64)
+    }
+}
+
 fn listen(shared: &Shared) {
     let name = meter_name();
-    // "Internal" keeps this out of the desktop's list of recording apps: it is a level meter, not a recording.
+    // "Internal" keeps this out of the desktop's list of recording apps: it is a level meter, not a recording. "Passive"
+    // lets the speaker sleep while nothing plays; passive links alone do not.
     let props = format!(
-        "{{ media.class = \"Stream/Input/Audio/Internal\" node.name = {name} node.description = \"Boomlet wave\" }}"
+        "{{ media.class = \"Stream/Input/Audio/Internal\" node.passive = true node.name = {name} \
+         node.description = \"Boomlet wave\" }}"
     );
     let rate = RATE.to_string();
     let args = ["--target", "0", "-P", &props, "--raw", "--rate", &rate, "--channels", "2", "--format", "f32", "-"];
@@ -148,26 +236,30 @@ fn listen(shared: &Shared) {
     if let Ok(mut slot) = shared.child.lock() {
         *slot = Some(child);
     }
-    for _ in 0..30 {
+    for _ in 0..60 {
         if shared.stop.load(Ordering::Relaxed) || connect() {
             break;
         }
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(Duration::from_millis(50));
     }
 
-    let mut analyzer = Analyzer::default();
-    let (mut mono, mut bytes) = (Vec::with_capacity(SIZE + STEP), [0u8; STEP * 8]);
+    // Two 32-bit samples a frame; a read may end in the middle of one.
+    const FRAME: usize = 8;
+    let (mut bytes, mut have) = ([0u8; 16_384 * FRAME / 4], 0);
     // Stop is asked before each read: without links nothing arrives, and a read would wait for ever.
-    while !shared.stop.load(Ordering::Relaxed) && audio.read_exact(&mut bytes).is_ok() {
+    while !shared.stop.load(Ordering::Relaxed) {
+        match audio.read(&mut bytes[have..]) {
+            Ok(0) | Err(_) => break,
+            Ok(new) => have += new,
+        }
+        let whole = have - have % FRAME;
         let sample = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-        mono.extend(bytes.chunks_exact(8).map(|frame| 0.5 * (sample(&frame[..4]) + sample(&frame[4..]))));
-        if mono.len() > SIZE {
-            mono.drain(..mono.len() - SIZE);
+        let mono = bytes[..whole].chunks_exact(FRAME).map(|frame| 0.5 * (sample(&frame[..4]) + sample(&frame[4..])));
+        if let Ok(mut tape) = shared.tape.lock() {
+            tape.add(mono, Instant::now());
         }
-        let levels = analyzer.levels(&mono);
-        if let Ok(mut latest) = shared.latest.lock() {
-            *latest = Some((Instant::now(), levels));
-        }
+        bytes.copy_within(whole..have, 0);
+        have -= whole;
     }
     if let Some(mut child) = shared.child.lock().ok().and_then(|mut c| c.take()) {
         let _ = child.kill();
@@ -175,35 +267,21 @@ fn listen(shared: &Shared) {
     }
 }
 
-fn meter_name() -> String {
+/// The name of this program's meter in PipeWire.
+pub fn meter_name() -> String {
     format!("boomlet_meter_{}", std::process::id())
 }
 
-/// Links the speaker's monitor to the meter. The links are passive: they never keep the speaker awake. Returns whether
-/// both sides are linked now; links that exist already are refused, which changes nothing.
-fn connect() -> bool {
+/// Links the speaker's monitor to the meter. Returns whether both sides are linked now.
+pub fn connect() -> bool {
     let link = |side: &str| {
         let (from, to) = (format!("{SPEAKER}:monitor_{side}"), format!("{}:input_{side}", meter_name()));
-        Command::new("pw-link").args(["-P", &from, &to]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+        let done = Command::new("pw-link").env("LC_ALL", "C").args(["-P", &from, &to]).output();
+        // A side that was linked before is refused, and is just as good.
+        done.is_ok_and(|d| d.status.success() || String::from_utf8_lossy(&d.stderr).contains("File exists"))
     };
     let (left, right) = (link("FL"), link("FR"));
     left && right
-}
-
-/// The speaker is a new one after WirePlumber restarts, and the links to the old one are gone. So whenever the meter has
-/// been silent for a while, link it again.
-fn keep_connected(shared: &Shared) {
-    let mut quiet = 0;
-    while !shared.stop.load(Ordering::Relaxed) {
-        thread::sleep(Duration::from_millis(250));
-        let heard =
-            shared.latest.lock().is_ok_and(|l| l.as_ref().is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(1)));
-        quiet = if heard { 0 } else { quiet + 1 };
-        if quiet >= 16 {
-            quiet = 0;
-            connect();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -222,6 +300,41 @@ mod tests {
             let octaves = (point_hz(top) / f64::from(hz)).log2().abs();
             assert!(octaves < 0.25, "{hz} Hz showed up at {:.0} Hz", point_hz(top));
         }
+    }
+
+    /// Blocks that arrive unevenly still give an even wave: at 60 frames a second the head moves 800 samples each time.
+    #[test]
+    fn the_play_head_moves_evenly() {
+        let (start, mut tape, mut head) = (Instant::now(), Tape::default(), PlayHead::default());
+        let ms = |t: f64| start + Duration::from_secs_f64(t / 1000.0);
+        let (mut arrived, mut before, mut steps) = (0u32, None, Vec::new());
+        for frame in 0..240 {
+            let now = f64::from(frame) * 1000.0 / 60.0;
+            // A block of 1024 every 21.3 ms, up to 6 ms late.
+            while f64::from(arrived + 1) * 21.333 + f64::from(arrived * 7 % 13) * 0.5 <= now {
+                arrived += 1;
+                let at = f64::from(arrived) * 21.333 + f64::from((arrived - 1) * 7 % 13) * 0.5;
+                tape.add(vec![0.0; 1024].into_iter(), ms(at));
+            }
+            let Some(position) = head.advance(&tape, ms(now)) else { continue };
+            assert!(position <= tape.end);
+            if let (Some(before), true) = (before.replace(position), frame > 60) {
+                steps.push(position - before);
+            }
+        }
+        assert!(steps.iter().all(|s| (700..=900).contains(s)), "{steps:?}");
+    }
+
+    #[test]
+    fn a_hidden_window_comes_back_to_the_present() {
+        let (start, mut tape, mut head) = (Instant::now(), Tape::default(), PlayHead::default());
+        tape.add(vec![0.0; 1024].into_iter(), start);
+        head.advance(&tape, start);
+        tape.add(vec![0.0; 8000].into_iter(), start + Duration::from_secs(20));
+        tape.end += 48_000 * 20;
+        let position = head.advance(&tape, start + Duration::from_secs(20)).unwrap();
+        assert!(tape.end - position < 9_000, "{} behind", tape.end - position);
+        assert_eq!(head.advance(&tape, start + Duration::from_secs(21)), None);
     }
 
     #[test]

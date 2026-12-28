@@ -2,6 +2,7 @@
 
 use boomlet::pipewire::{self, Error, Status};
 use boomlet::settings::Settings;
+use boomlet::spectrum;
 use boomlet::store;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread::{spawn, JoinHandle};
@@ -59,7 +60,12 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         let _ = events.send_blocking(event);
     };
     let look = || match pipewire::status() {
-        Ok(status) => tell(Event::Status(status)),
+        Ok(status) => {
+            if status.meter_cut_off {
+                spectrum::connect();
+            }
+            tell(Event::Status(status));
+        }
         Err(_) => tell(Event::Lost),
     };
     let save = |unsaved: &mut Option<(Settings, Instant)>| {

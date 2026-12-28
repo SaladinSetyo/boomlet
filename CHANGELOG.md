@@ -2,6 +2,22 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-29
+
+### Added
+
+- About Boomlet tells what the app does, how it works and what is new.
+
+### Changed
+
+- The wave follows the screen at up to 60 frames a second instead of 20, for the same processor time. The graphics card now draws it.
+
+### Fixed
+
+- The wave stuttered, because blocks of sound and frames on the screen did not keep the same pace.
+- While the window could be seen, the speaker never went to sleep, which costs battery.
+- The wave took seconds to appear when the app was opened or the window came back. It is now there almost at once.
+
 ## [0.1.1] - 2026-12-29
 
 ### Changed

@@ -48,4 +48,12 @@ flowchart LR
 
 ## The live wave
 
-`pw-record` listens to the speaker output's monitor, after the effect. Boomlet links it by hand: a normal recording of this output would be routed around the effect. The links are passive, so the wave never keeps the speaker awake. The stream's class ends in `/Internal`, so the desktop does not show it as an app that records. The levels of 128 points are computed 20 times a second and nothing is stored. The wave stops when the window is hidden, and is not shown when animations are turned off in the system settings.
+`pw-record` listens to the speaker output's monitor, after the effect. Boomlet links it by hand: a normal recording of this output would be routed around the effect. The stream is passive, so the speaker still goes to sleep when nothing plays. Its class ends in `/Internal`, so the desktop does not show it as an app that records. Only the last third of a second is kept, in memory.
+
+**Even motion.** Sound arrives in blocks, usually every 21 ms, and the screen draws at its own pace. Showing each block when it lands makes the wave stutter. So the last bit of sound is a tape, and a play head (`PlayHead` in `src/spectrum.rs`) moves over it at an even speed, one block behind the newest sound. Every frame asks what is under the head at the moment that frame will be seen, and computes 128 levels from it.
+
+**Always connected.** The reader runs as long as the window exists, also while it is hidden, and costs about 0.2% of a core. Starting it when the window came back took long enough to notice. The drawing does stop: it follows the screen's frame clock, which rests with a hidden window, and a wave with nothing to show lets the clock go.
+
+**Drawn by the graphics card.** The wave is a row of plain columns, and the fade over it is one still layer. The line and the grid are painted once and kept as pictures. On a 120 Hz screen at double scale, painting the wave on the processor took 34% of a core at 60 frames a second; this takes 12%.
+
+The wave is not shown when animations are turned off in the system settings.

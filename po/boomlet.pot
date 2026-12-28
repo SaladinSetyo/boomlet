@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boomlet\n"
 "Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
-"POT-Creation-Date: 2026-12-29 00:02+0700\n"
+"POT-Creation-Date: 2026-12-29 00:27+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,7 +43,7 @@ msgid ""
 "chain"
 msgstr ""
 
-#: src/cli.rs:34 src/ui/window.rs:394
+#: src/cli.rs:34 src/ui/window.rs:401
 msgid ""
 "This computer does not have the speaker Boomlet is made for, so nothing is "
 "changed."
@@ -91,176 +91,207 @@ msgstr ""
 msgid "Flat"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Air"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Body"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Clarity"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Deep"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Voice"
 msgstr ""
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Warmth"
 msgstr ""
 
-#: src/ui/window.rs:84
+#: src/ui/window.rs:89
 msgid "About Boomlet"
 msgstr ""
 
-#: src/ui/window.rs:85
+#: src/ui/window.rs:90
 msgid "Quit"
 msgstr ""
 
-#: src/ui/window.rs:89
+#: src/ui/window.rs:94
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/window.rs:96
+#: src/ui/window.rs:101
 msgid "Turn off to hear the original sound"
 msgstr ""
 
-#: src/ui/window.rs:99
+#: src/ui/window.rs:104
 msgid "Effect"
 msgstr ""
 
-#: src/ui/window.rs:107
+#: src/ui/window.rs:112
 msgid "Round bass, kicks that land"
 msgstr ""
 
-#: src/ui/window.rs:108
+#: src/ui/window.rs:113
 msgid "Clear dialogue, full big scenes"
 msgstr ""
 
-#: src/ui/window.rs:109
+#: src/ui/window.rs:114
 msgid "Voices up front, no boom"
 msgstr ""
 
-#: src/ui/window.rs:126 src/ui/window.rs:368
+#: src/ui/window.rs:131 src/ui/window.rs:375
 msgid "My Presets"
 msgstr ""
 
-#: src/ui/window.rs:142
+#: src/ui/window.rs:147
 msgid "Equalizer"
 msgstr ""
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Bass"
 msgstr ""
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Kick"
 msgstr ""
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Treble"
 msgstr ""
 
-#: src/ui/window.rs:174
+#: src/ui/window.rs:179
 msgid "Reset to Music"
 msgstr ""
 
-#: src/ui/window.rs:178 src/ui/window.rs:631
+#: src/ui/window.rs:183 src/ui/window.rs:669
 msgid "Save as Preset"
 msgstr ""
 
-#: src/ui/window.rs:383
+#: src/ui/window.rs:390
 msgid "Off: this is the original sound"
 msgstr ""
 
-#: src/ui/window.rs:384
+#: src/ui/window.rs:391
 msgid "Changes apply when the laptop speaker is back"
 msgstr ""
 
-#: src/ui/window.rs:385
+#: src/ui/window.rs:392
 msgid "Your own sound, not saved as a preset yet"
 msgstr ""
 
-#: src/ui/window.rs:386
+#: src/ui/window.rs:393
 msgid "Shaping the laptop speaker"
 msgstr ""
 
-#: src/ui/window.rs:396
+#: src/ui/window.rs:403
 msgid "Start Effect"
 msgstr ""
 
-#: src/ui/window.rs:396
+#: src/ui/window.rs:403
 msgid "The effect is not running."
 msgstr ""
 
-#: src/ui/window.rs:398
+#: src/ui/window.rs:405
 #, rust-format
 msgid ""
 "Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
 msgstr ""
 
-#: src/ui/window.rs:427
+#: src/ui/window.rs:434
 msgid "PipeWire is not running, so nothing can be heard or changed."
 msgstr ""
 
-#: src/ui/window.rs:576
+#: src/ui/window.rs:614
 #, rust-format
 msgid "Delete {}"
 msgstr ""
 
-#: src/ui/window.rs:602
+#: src/ui/window.rs:640
 msgid "Change the sound, then choose Save as Preset to keep it here."
 msgstr ""
 
-#: src/ui/window.rs:627
+#: src/ui/window.rs:665
 msgid "Name"
 msgstr ""
 
-#: src/ui/window.rs:636
+#: src/ui/window.rs:674
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/window.rs:636 src/ui/window.rs:641
+#: src/ui/window.rs:674 src/ui/window.rs:679
 msgid "Save"
 msgstr ""
 
-#: src/ui/window.rs:641
+#: src/ui/window.rs:679
 msgid "Replace"
 msgstr ""
 
-#: src/ui/window.rs:643
+#: src/ui/window.rs:681
 msgid "That name belongs to a built-in preset."
 msgstr ""
 
-#: src/ui/window.rs:644
+#: src/ui/window.rs:682
 msgid "A preset with this name exists and will be replaced."
 msgstr ""
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:684
 #, rust-format
 msgid "Saved {}"
 msgstr ""
 
-#: src/ui/window.rs:702
+#: src/ui/window.rs:740
 #, rust-format
 msgid "Deleted {}"
 msgstr ""
 
-#: src/ui/window.rs:703
+#: src/ui/window.rs:741
 msgid "Undo"
 msgstr ""
 
-#: src/ui/window.rs:704
+#: src/ui/window.rs:742
 #, rust-format
 msgid "Restored {}"
 msgstr ""
 
-#: src/ui/window.rs:726
-msgid "Speaker tuning for the MSI Prestige 16 AI+"
+#: src/ui/window.rs:767
+msgid ""
+"Boomlet shapes everything the laptop's speaker plays: music gets round bass "
+"and kicks that land, films keep clear dialogue, and voices stay up front. "
+"Headphones and other outputs are left alone."
+msgstr ""
+
+#: src/ui/window.rs:768
+msgid ""
+"PipeWire does the work, with filters it already has. Boomlet sets them up "
+"and changes them while the sound plays. The effect keeps working when this "
+"window is closed, and is on again at every login."
+msgstr ""
+
+#: src/ui/window.rs:769
+msgid ""
+"The wave shows how loud each frequency is in what goes to the speaker, and "
+"the line above it is your equalizer. It never uses the microphone, and "
+"nothing is recorded or sent anywhere."
+msgstr ""
+
+#: src/ui/window.rs:770
+msgid ""
+"Boomlet is made for one laptop, the MSI Prestige 16 AI+, and tuned by "
+"measuring its speaker and by ear."
+msgstr ""
+
+#: src/ui/window.rs:774
+msgid "Documentation"
+msgstr ""
+
+#: src/ui/window.rs:776
+msgid "What the speaker can do"
 msgstr ""

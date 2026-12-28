@@ -1,12 +1,19 @@
-//! A layer of the graph. Parts that rarely change are painted once and kept as a picture; otherwise GTK would paint
-//! them again for every frame of the wave that moves behind them.
+//! A layer of the graph. A layer that rarely changes is painted once and kept as a picture; otherwise GTK would paint it
+//! again for every frame of the wave that moves behind it. A layer that moves gives the graphics card simple shapes
+//! instead: painting it on the processor took four times as long.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{cairo, gdk, glib, graphene};
-use std::cell::{Cell, RefCell};
+use std::cell::{OnceCell, RefCell};
 
 type Paint = Box<dyn Fn(&cairo::Context, f64, f64, gdk::RGBA)>;
+type Shape = Box<dyn Fn(&gtk::Snapshot, f64, f64, gdk::RGBA)>;
+
+pub enum Content {
+    Kept(Paint),
+    Moving(Shape),
+}
 
 /// The size, scale and colour a kept picture was painted for.
 type Look = (i32, i32, i32, gdk::RGBA);
@@ -16,10 +23,8 @@ mod imp {
 
     #[derive(Default)]
     pub struct Layer {
-        pub paint: RefCell<Option<Paint>>,
+        pub content: OnceCell<Content>,
         pub kept: RefCell<Option<(Look, gdk::MemoryTexture)>>,
-        /// For a moving layer, the highest line it paints on; everything above stays untouched.
-        pub from: Cell<Option<i32>>,
     }
 
     #[glib::object_subclass]
@@ -38,17 +43,16 @@ mod imp {
 
     impl WidgetImpl for Layer {
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            let (obj, paint) = (self.obj(), self.paint.borrow());
+            let obj = self.obj();
             let (width, height, color) = (obj.width(), obj.height(), obj.color());
-            let Some(paint) = paint.as_ref().filter(|_| width > 0 && height > 0) else { return };
-            if let Some(from) = self.from.get() {
-                let from = from.clamp(0, height);
-                if from < height {
-                    let area = graphene::Rect::new(0.0, from as f32, width as f32, (height - from) as f32);
-                    paint(&snapshot.append_cairo(&area), width.into(), height.into(), color);
-                }
+            if width <= 0 || height <= 0 {
                 return;
             }
+            let paint = match self.content.get() {
+                Some(Content::Kept(paint)) => paint,
+                Some(Content::Moving(shape)) => return shape(snapshot, width.into(), height.into(), color),
+                None => return,
+            };
             let look = (width, height, obj.scale_factor(), color);
             let fresh = self.kept.borrow().as_ref().is_some_and(|(kept, _)| *kept == look);
             if !fresh {
@@ -84,22 +88,25 @@ glib::wrapper! {
 }
 
 impl Layer {
-    pub fn new(class: &str, paint: impl Fn(&cairo::Context, f64, f64, gdk::RGBA) + 'static) -> Self {
+    /// A layer that is painted once, and again only after `repaint` or when its size or colour changes.
+    pub fn kept(class: &str, paint: impl Fn(&cairo::Context, f64, f64, gdk::RGBA) + 'static) -> Self {
+        Self::with(class, Content::Kept(Box::new(paint)))
+    }
+
+    /// A layer that changes all the time.
+    pub fn moving(class: &str, shape: impl Fn(&gtk::Snapshot, f64, f64, gdk::RGBA) + 'static) -> Self {
+        Self::with(class, Content::Moving(Box::new(shape)))
+    }
+
+    fn with(class: &str, content: Content) -> Self {
         let layer: Self = glib::Object::builder().property("can-target", false).build();
         layer.add_css_class(class);
-        layer.imp().paint.replace(Some(Box::new(paint)));
+        let _ = layer.imp().content.set(content);
         layer
     }
 
-    /// Paints a kept layer again.
     pub fn repaint(&self) {
         self.imp().kept.replace(None);
-        self.queue_draw();
-    }
-
-    /// Paints a moving layer, from this line down.
-    pub fn repaint_from(&self, top: i32) {
-        self.imp().from.set(Some(top));
         self.queue_draw();
     }
 }

@@ -36,6 +36,25 @@ def meter_linked():
     return any(re.match(r"boomlet_meter_\d+:input_FL", a) and MONITOR in b for a, b in zip(links.splitlines(), links.splitlines()[1:]))
 
 
+def wave_moves():
+    """Two pictures of the graph a moment apart: with a song playing they differ in many places."""
+    for name in ("a", "b"):
+        subprocess.run(["import", "-window", "root", "-crop", "760x150+50+310", f"{BOX}/{name}.png"], stderr=subprocess.DEVNULL)
+        time.sleep(0.15)
+    said = subprocess.run(["compare", "-metric", "AE", "-fuzz", "2%", f"{BOX}/a.png", f"{BOX}/b.png", "null:"], capture_output=True, text=True).stderr
+    return float((said.split() or ["0"])[0]) > 400
+
+
+def play():
+    """The test song, over and over, until it is stopped."""
+    return subprocess.Popen(["sh", "-c", 'while :; do pw-play "$0"; done', BOX + "/loop.wav"], start_new_session=True)
+
+
+def silence(song):
+    os.killpg(song.pid, 15)
+    song.wait()
+
+
 def save_as(name):
     w.press("Save as Preset")
     until(lambda: w.find("Cancel"))
@@ -48,9 +67,22 @@ def save_as(name):
 
 
 def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.run(["python3", "-I", here + "/../../legacy/alat-uji/keras.py", "buat", BOX + "/song.wav"])
+    subprocess.run(["python3", "-I", "-W", "ignore", "-c", "import sys; from scipy.io import wavfile as w; r, x = w.read(sys.argv[1]); "
+                    "w.write(sys.argv[2], r, x[r * 10:r * 18])", BOX + "/song.wav", BOX + "/loop.wav"])
+    song = play()
+    time.sleep(1)
     log = open(BOX + "/trouble-window.log", "w+")
     window = subprocess.Popen([w.BOOMLET], stdout=log, stderr=log)
+    # Only what happens after the window is drawn counts; its appearance is a change in the picture too.
+    until(lambda: w.find("Equalizer"), 10)
+    time.sleep(0.3)
+    began = time.time()
+    check(until(wave_moves, 10) and time.time() - began < 1, f"the wave moves as soon as the window is there ({time.time() - began:.1f} s)")
     until(lambda: "Shaping the laptop speaker" in w.texts(), 10)
+    silence(song)
+    check(until(lambda: not wave_moves(), 5), "it rests when the song stops")
 
     subprocess.run([w.BOOMLET, "kick", "3"], capture_output=True)
     until(lambda: "Your own sound, not saved as a preset yet" in w.texts())
@@ -89,6 +121,14 @@ def main():
     check(len(names) == len(set(names)) == 2, f"Undo does not bring back a name that is in use again: {len(names)} presets")
 
     check(until(meter_linked), "the wave listens to the speaker")
+
+    def speaker_is():
+        dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True).stdout)
+        return next(o["info"]["state"] for o in dump if ((o.get("info") or {}).get("props") or {}).get("node.name") == w.CARD + "Speaker__sink")
+    song = play()
+    check(until(lambda: speaker_is() == "running") and until(wave_moves), "a song wakes the speaker and the wave")
+    silence(song)
+    check(until(lambda: speaker_is() == "suspended", 12), "and with the window open it goes to sleep again when the song stops")
     # When WirePlumber restarts, or the laptop wakes up, the speaker is a new one with the old name.
     dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True).stdout)
     speaker = next(o["id"] for o in dump if ((o.get("info") or {}).get("props") or {}).get("node.name") == w.CARD + "Speaker__sink")
@@ -98,6 +138,9 @@ def main():
     subprocess.run(["pw-cli", "create-node", "adapter", '{ factory.name = support.null-audio-sink node.name = "%sSpeaker__sink" node.description = Speaker '
                     'media.class = Audio/Sink object.linger = true audio.position = [ FL FR ] priority.session = 1000 }' % w.CARD], capture_output=True)
     check(until(meter_linked, 12), "the wave listens to the new speaker")
+    song = play()
+    check(until(wave_moves), "and moves with it")
+    silence(song)
 
     stop("effect")
     stop("wireplumber")
@@ -114,7 +157,9 @@ def main():
     check(until(lambda: "Shaping the laptop speaker" in w.texts(), 12), "it recovers by itself when PipeWire is back")
     time.sleep(1)
     check(not notices(), f"and no old messages are left to read: {notices()}")
-    check(until(meter_linked, 12), "the wave comes back too")
+    song = play()
+    check(until(wave_moves, 12), "the wave comes back too")
+    silence(song)
 
     # Files that cannot be used.
     with open(w.PRESETS, "w") as f:

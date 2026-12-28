@@ -54,5 +54,11 @@ if style == "dark":
     time.sleep(5.5)                                         # until the message at the bottom is gone
     w.press("Late Night")
     shot("presets", 0.8)
+    w.key("Escape")
+    time.sleep(0.5)
+    w.press("Main Menu")
+    time.sleep(0.4)
+    w.key("Return")
+    shot("about", 1.2)
 app.terminate()
 app.wait()

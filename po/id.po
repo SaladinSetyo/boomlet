@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boomlet\n"
 "Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
-"POT-Creation-Date: 2026-12-29 00:02+0700\n"
+"POT-Creation-Date: 2026-12-29 00:27+0700\n"
 "PO-Revision-Date: 2026-12-28 22:29+0700\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -52,7 +52,7 @@ msgstr ""
 msgid "The effect is not loaded. Start it with: systemctl --user restart filter-chain"
 msgstr "Efeknya belum dimuat. Jalankan dengan: systemctl --user restart filter-chain"
 
-#: src/cli.rs:34 src/ui/window.rs:394
+#: src/cli.rs:34 src/ui/window.rs:401
 msgid "This computer does not have the speaker Boomlet is made for, so nothing is changed."
 msgstr "Komputer ini tidak punya speaker yang didukung Boomlet, jadi tidak ada yang diubah."
 
@@ -98,175 +98,198 @@ msgstr "Podcast"
 msgid "Flat"
 msgstr "Polos"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Air"
 msgstr "Desis"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Body"
 msgstr "Badan"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Clarity"
 msgstr "Jernih"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Deep"
 msgstr "Dalam"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Voice"
 msgstr "Suara"
 
-#: src/ui/eq_view.rs:244
+#: src/ui/eq_view.rs:246
 msgid "Warmth"
 msgstr "Hangat"
 
-#: src/ui/window.rs:84
+#: src/ui/window.rs:89
 msgid "About Boomlet"
 msgstr "Tentang Boomlet"
 
-#: src/ui/window.rs:85
+#: src/ui/window.rs:90
 msgid "Quit"
 msgstr "Keluar"
 
-#: src/ui/window.rs:89
+#: src/ui/window.rs:94
 msgid "Main Menu"
 msgstr "Menu Utama"
 
-#: src/ui/window.rs:96
+#: src/ui/window.rs:101
 msgid "Turn off to hear the original sound"
 msgstr "Matikan untuk mendengar suara asli"
 
-#: src/ui/window.rs:99
+#: src/ui/window.rs:104
 msgid "Effect"
 msgstr "Efek"
 
-#: src/ui/window.rs:107
+#: src/ui/window.rs:112
 msgid "Round bass, kicks that land"
 msgstr "Bass bulat, kick nendang"
 
-#: src/ui/window.rs:108
+#: src/ui/window.rs:113
 msgid "Clear dialogue, full big scenes"
 msgstr "Dialog jelas, adegan besar terasa"
 
-#: src/ui/window.rs:109
+#: src/ui/window.rs:114
 msgid "Voices up front, no boom"
 msgstr "Suara orang jelas di depan"
 
-#: src/ui/window.rs:126 src/ui/window.rs:368
+#: src/ui/window.rs:131 src/ui/window.rs:375
 msgid "My Presets"
 msgstr "Preset Saya"
 
-#: src/ui/window.rs:142
+#: src/ui/window.rs:147
 msgid "Equalizer"
 msgstr "Ekualiser"
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Bass"
 msgstr "Bass"
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Kick"
 msgstr "Kick"
 
-#: src/ui/window.rs:150
+#: src/ui/window.rs:155
 msgid "Treble"
 msgstr "Treble"
 
-#: src/ui/window.rs:174
+#: src/ui/window.rs:179
 msgid "Reset to Music"
 msgstr "Kembali ke Musik"
 
-#: src/ui/window.rs:178 src/ui/window.rs:631
+#: src/ui/window.rs:183 src/ui/window.rs:669
 msgid "Save as Preset"
 msgstr "Simpan sebagai Preset"
 
-#: src/ui/window.rs:383
+#: src/ui/window.rs:390
 msgid "Off: this is the original sound"
 msgstr "Mati: ini suara asli"
 
-#: src/ui/window.rs:384
+#: src/ui/window.rs:391
 msgid "Changes apply when the laptop speaker is back"
 msgstr "Perubahan terdengar saat speaker laptop dipakai lagi"
 
-#: src/ui/window.rs:385
+#: src/ui/window.rs:392
 msgid "Your own sound, not saved as a preset yet"
 msgstr "Suara racikanmu, belum disimpan sebagai preset"
 
-#: src/ui/window.rs:386
+#: src/ui/window.rs:393
 msgid "Shaping the laptop speaker"
 msgstr "Sedang mengatur speaker laptop"
 
-#: src/ui/window.rs:396
+#: src/ui/window.rs:403
 msgid "Start Effect"
 msgstr "Jalankan Efek"
 
-#: src/ui/window.rs:396
+#: src/ui/window.rs:403
 msgid "The effect is not running."
 msgstr "Efeknya belum berjalan."
 
-#: src/ui/window.rs:398
+#: src/ui/window.rs:405
 #, rust-format
 msgid "Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
 msgstr "Suara keluar di {}. Boomlet hanya mengatur speaker laptop, jadi sedang dijeda."
 
-#: src/ui/window.rs:427
+#: src/ui/window.rs:434
 msgid "PipeWire is not running, so nothing can be heard or changed."
 msgstr "PipeWire tidak berjalan, jadi tidak ada yang bisa didengar atau diubah."
 
-#: src/ui/window.rs:576
+#: src/ui/window.rs:614
 #, rust-format
 msgid "Delete {}"
 msgstr "Hapus {}"
 
-#: src/ui/window.rs:602
+#: src/ui/window.rs:640
 msgid "Change the sound, then choose Save as Preset to keep it here."
 msgstr "Ubah suaranya, lalu pilih Simpan sebagai Preset untuk menyimpannya di sini."
 
-#: src/ui/window.rs:627
+#: src/ui/window.rs:665
 msgid "Name"
 msgstr "Nama"
 
-#: src/ui/window.rs:636
+#: src/ui/window.rs:674
 msgid "Cancel"
 msgstr "Batal"
 
-#: src/ui/window.rs:636 src/ui/window.rs:641
+#: src/ui/window.rs:674 src/ui/window.rs:679
 msgid "Save"
 msgstr "Simpan"
 
-#: src/ui/window.rs:641
+#: src/ui/window.rs:679
 msgid "Replace"
 msgstr "Ganti"
 
-#: src/ui/window.rs:643
+#: src/ui/window.rs:681
 msgid "That name belongs to a built-in preset."
 msgstr "Nama itu dipakai preset bawaan."
 
-#: src/ui/window.rs:644
+#: src/ui/window.rs:682
 msgid "A preset with this name exists and will be replaced."
 msgstr "Preset dengan nama ini sudah ada dan akan diganti."
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:684
 #, rust-format
 msgid "Saved {}"
 msgstr "{} tersimpan"
 
-#: src/ui/window.rs:702
+#: src/ui/window.rs:740
 #, rust-format
 msgid "Deleted {}"
 msgstr "{} dihapus"
 
-#: src/ui/window.rs:703
+#: src/ui/window.rs:741
 msgid "Undo"
 msgstr "Urungkan"
 
-#: src/ui/window.rs:704
+#: src/ui/window.rs:742
 #, rust-format
 msgid "Restored {}"
 msgstr "{} dikembalikan"
 
-#: src/ui/window.rs:726
-msgid "Speaker tuning for the MSI Prestige 16 AI+"
-msgstr "Penyetel speaker untuk MSI Prestige 16 AI+"
+#: src/ui/window.rs:767
+msgid "Boomlet shapes everything the laptop's speaker plays: music gets round bass and kicks that land, films keep clear dialogue, and voices stay up front. Headphones and other outputs are left alone."
+msgstr "Boomlet mengatur semua suara yang keluar dari speaker laptop: musik terdengar dengan bass bulat dan kick yang nendang, dialog film tetap jelas, dan suara orang ada di depan. Headphone dan keluaran lain tidak diubah."
+
+#: src/ui/window.rs:768
+msgid "PipeWire does the work, with filters it already has. Boomlet sets them up and changes them while the sound plays. The effect keeps working when this window is closed, and is on again at every login."
+msgstr "Suaranya diolah oleh PipeWire dengan filter bawaannya. Boomlet yang menyusun filter itu dan mengubahnya saat suara diputar. Efeknya tetap bekerja saat jendela ini ditutup, dan aktif lagi setiap kali login."
+
+#: src/ui/window.rs:769
+msgid "The wave shows how loud each frequency is in what goes to the speaker, and the line above it is your equalizer. It never uses the microphone, and nothing is recorded or sent anywhere."
+msgstr "Gelombangnya menunjukkan sekeras apa tiap frekuensi pada suara yang menuju speaker, dan garis di atasnya adalah ekualisermu. Mikrofon tidak pernah dipakai, dan tidak ada yang direkam atau dikirim ke mana pun."
+
+#: src/ui/window.rs:770
+msgid "Boomlet is made for one laptop, the MSI Prestige 16 AI+, and tuned by measuring its speaker and by ear."
+msgstr "Boomlet dibuat untuk satu laptop, MSI Prestige 16 AI+, dan disetel dengan mengukur speakernya serta dengan telinga."
+
+#: src/ui/window.rs:774
+msgid "Documentation"
+msgstr "Dokumentasi"
+
+#: src/ui/window.rs:776
+msgid "What the speaker can do"
+msgstr "Kemampuan speakernya"
+
+#~ msgid "Speaker tuning for the MSI Prestige 16 AI+"
+#~ msgstr "Penyetel speaker untuk MSI Prestige 16 AI+"

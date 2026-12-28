@@ -49,6 +49,9 @@ pub struct Status {
     /// Whether this computer has the speaker the effect is made for.
     pub has_speaker: bool,
     pub output: Output,
+    /// The wave's meter is there, but nothing leads to it. The speaker is a new one after WirePlumber restarts, and the
+    /// links to the old one are gone.
+    pub meter_cut_off: bool,
     /// The filter controls as they are now, as `node:Control` and value.
     pub controls: HashMap<String, f64>,
 }
@@ -97,14 +100,13 @@ fn read_status(dump: &Value) -> Status {
         }
         None => Output::Unknown,
     };
+    let id = |name: &str| node(name).and_then(|o| o["id"].as_u64());
+    let has_speaker = node(SPEAKER).is_some();
+    let meter_cut_off = has_speaker
+        && id(&crate::spectrum::meter_name())
+            .is_some_and(|meter| !objects.iter().any(|o| o["info"]["input-node-id"].as_u64() == Some(meter)));
     let controls = node(&format!("{NODE}.input")).map(read_controls).unwrap_or_default();
-    Status {
-        controls,
-        node: effect,
-        enabled: effect.is_some() && !disabled,
-        has_speaker: node(SPEAKER).is_some(),
-        output,
-    }
+    Status { controls, node: effect, enabled: effect.is_some() && !disabled, has_speaker, meter_cut_off, output }
 }
 
 /// PipeWire lists the controls as name, value, name, value, in one of several groups of properties.
@@ -200,6 +202,17 @@ mod tests {
         let s = read_status(&dump(SPEAKER, json!(false)));
         assert_eq!((s.node, s.enabled, s.has_speaker, s.output), (Some(55), true, true, Output::Speaker));
         assert!(!read_status(&dump(SPEAKER, json!(true))).enabled);
+    }
+
+    #[test]
+    fn notices_a_meter_that_lost_its_links() {
+        let mut dump = dump(SPEAKER, json!(false));
+        assert!(!read_status(&dump).meter_cut_off);
+        let objects = dump.as_array_mut().unwrap();
+        objects.push(json!({"id": 70, "info": {"props": {"node.name": crate::spectrum::meter_name()}}}));
+        assert!(read_status(&dump).meter_cut_off);
+        dump.as_array_mut().unwrap().push(json!({"id": 71, "info": {"output-node-id": 40, "input-node-id": 70}}));
+        assert!(!read_status(&dump).meter_cut_off);
     }
 
     #[test]

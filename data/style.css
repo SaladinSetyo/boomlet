@@ -45,6 +45,7 @@ toggle-group.scenes separator { background: none; }
 
 .eq-grid { color: var(--bl-dim); }
 .eq-wave, .eq-curve { color: var(--accent-color); }
+.eq-fade { background: linear-gradient(to bottom, alpha(var(--card-bg-color), 0), alpha(var(--card-bg-color), 0.8)); }
 .eq-axis { font-size: 0.82em; color: var(--bl-dim); }
 .band-name { font-weight: 700; font-size: 0.95em; }
 .band-value { font-weight: 700; font-size: 0.95em; color: var(--accent-color); font-feature-settings: "tnum"; }
