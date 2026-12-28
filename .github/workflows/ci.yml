@@ -1,0 +1,87 @@
+name: CI
+
+# Every push to main and every pull request, and once a week against the newest Kali Rolling, so a change in PipeWire or
+# GTK shows up here before it does on the laptop. docs/testing.md explains what each test proves.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Lint, unit tests and package
+    runs-on: ubuntu-latest
+    container: kalilinux/kali-rolling
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        run: |
+          # A mirror can be down, and apt-get update only warns; so a failed download is an error here, tried three times.
+          for try in 1 2 3; do
+            apt-get update -q --error-on=any && apt-get install -y -q --no-install-recommends ca-certificates git \
+              build-essential lintian rustfmt rust-clippy appstream && break
+            [ $try = 3 ] && exit 1; echo "apt failed, try $try of 3"; sleep 20
+          done
+      - uses: actions/checkout@v7
+      - name: Build dependencies
+        run: |
+          for try in 1 2 3; do
+            apt-get build-dep -y -q ./ && break
+            [ $try = 3 ] && exit 1; echo "apt failed, try $try of 3"; sleep 20; apt-get update -q
+          done
+      - uses: actions/cache@v5
+        with:
+          path: target
+          key: cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: cargo-${{ hashFiles('Cargo.lock') }}-
+      - name: Formatting, clippy and translations
+        run: make lint
+      - name: Metadata
+        run: appstreamcli validate --no-net data/*.metainfo.xml
+      - name: Build the package, which runs the tests
+        run: tools/build-deb.sh out
+      - name: Lintian
+        run: lintian --fail-on error,warning --suppress-tags initial-upload-closes-no-bugs out/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: out/*.deb
+          retention-days: 14
+
+  e2e:
+    # The package from above, installed with apt on a clean system and used through its window, its command and its sound.
+    name: End to end on ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["kalilinux/kali-rolling", "debian:testing"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: out
+      - name: Install, use, remove
+        run: tools/ci/install-test.sh out/*.deb pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ strategy.job-index }}
+          path: pictures/
+          retention-days: 14

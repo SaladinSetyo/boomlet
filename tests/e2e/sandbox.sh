@@ -1,0 +1,56 @@
+#!/bin/bash
+# sandbox.sh COMMAND...: run a command beside its own PipeWire, with stand-ins for the laptop's speaker and headphones.
+# Nothing here can reach the real audio: the sockets, settings and session bus all live in a temporary folder.
+set -euo pipefail
+dir=$(mktemp -d "${TMPDIR:-/tmp}/boomlet-test.XXXXXX")
+export XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache
+export BOOMLET_SANDBOX=$dir
+unset PIPEWIRE_REMOTE PIPEWIRE_RUNTIME_DIR PULSE_SERVER DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+mkdir -p "$XDG_CONFIG_HOME"/{pipewire/pipewire.conf.d,pipewire/filter-chain.conf.d,wireplumber/wireplumber.conf.d} "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+
+card=alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__
+sink() {
+    echo "{ factory = adapter args = { factory.name = support.null-audio-sink node.name = \"$card$1__sink\" node.description = \"$1\""
+    echo "  media.class = Audio/Sink object.linger = true audio.position = [ FL FR ] priority.session = $2 } }"
+}
+# BOOMLET_SINKS=Headphones stands for a laptop with other hardware.
+{ echo 'context.objects = ['; for s in ${BOOMLET_SINKS:-Speaker Headphones}; do sink "$s" "$([ "$s" = Speaker ] && echo 1000 || echo 900)"; done; echo ']'; } > "$XDG_CONFIG_HOME/pipewire/pipewire.conf.d/test.conf"
+# No hardware: only the stand-ins exist.
+cat > "$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/test.conf" <<'CONF'
+wireplumber.profiles = {
+  main = {
+    monitor.alsa = disabled
+    monitor.alsa-midi = disabled
+    monitor.bluez = disabled
+    monitor.bluez-midi = disabled
+    monitor.v4l2 = disabled
+    monitor.libcamera = disabled
+  }
+}
+CONF
+
+pids=()
+cleanup() {
+    kill "${pids[@]}" 2>/dev/null || true
+    wait "${pids[@]}" 2>/dev/null || true
+    [ -n "${BOOMLET_KEEP:-}" ] && echo "kept $dir" || rm -rf "$dir"
+}
+trap cleanup EXIT
+start() { "$@" >>"$dir/$(basename "$1").log" 2>&1 & pids+=($!); }
+start dbus-daemon --session --nofork --address="unix:path=$XDG_RUNTIME_DIR/bus"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+start pipewire
+for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break; sleep 0.1; done
+start wireplumber
+# BOOMLET_BIN writes the effect's file and the effect starts, as at login. BOOMLET_CONF uses a ready file instead.
+effect=$XDG_CONFIG_HOME/pipewire/filter-chain.conf.d/speaker-nendang.conf
+if [ -n "${BOOMLET_CONF:-}" ]; then cp "$BOOMLET_CONF" "$effect"
+elif [ -n "${BOOMLET_BIN:-}" ]; then "$BOOMLET_BIN" reset >/dev/null 2>&1 || true; fi
+ready=__sink:playback_FL
+if [ -f "$effect" ]; then start pipewire -c filter-chain.conf; echo $! > "$dir/effect.pid"; ready=speaker_nendang.input:playback_FL; fi
+for _ in $(seq 50); do pw-link -i 2>/dev/null | grep -q "$ready" && break; sleep 0.1; done
+# The speaker is the usual output of a laptop with nothing plugged in.
+[ "${BOOMLET_SINKS:-Speaker}" = Headphones ] || for _ in $(seq 50); do pw-metadata -n default 0 default.audio.sink 2>/dev/null | grep -q Speaker__sink && break; sleep 0.1; done
+sleep 0.5
+"$@"

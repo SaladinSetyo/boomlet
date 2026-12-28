@@ -1,0 +1,99 @@
+name: Release
+
+# A tag v1.2.3 runs everything CI runs, then publishes a GitHub Release with the .deb and SHA256SUMS. With the secret
+# RELEASE_SIGNING_KEY it also signs the checksums and updates the APT repository on GitHub Pages (docs/releasing.md).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: The version is the same everywhere
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/release-notes.sh "${GITHUB_REF_NAME#v}"
+
+  test:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: GitHub Release
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      signed: ${{ steps.sums.outputs.signed }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: out
+      - name: Checksums, signed when the release key is set
+        id: sums
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          cd out
+          sha256sum ./*.deb > SHA256SUMS
+          if [ -n "$RELEASE_SIGNING_KEY" ]; then
+            GNUPGHOME=$(mktemp -d); export GNUPGHOME
+            printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+            gpg --batch --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No RELEASE_SIGNING_KEY secret: no signature, and the APT repository is not updated."
+          fi
+      - name: Create the release
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          tools/release-notes.sh "$version" > notes.md
+          pre=""; case "$version" in 0.*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" $pre --title "Boomlet $version" --notes-file notes.md out/*
+
+  apt:
+    name: APT repository on GitHub Pages
+    needs: publish
+    if: needs.publish.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every released package, newest first
+        run: |
+          mkdir packages
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --limit 10 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" --pattern '*.deb' --dir packages --skip-existing
+          done
+      - name: Build and sign the repository
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          sudo apt-get install -y -q apt-utils
+          GNUPGHOME=$(mktemp -d); export GNUPGHOME
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+          GPG_KEY=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }'); export GPG_KEY
+          owner=${GITHUB_REPOSITORY%%/*}
+          export REPO_URL="https://${owner,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          tools/apt-repo.sh site packages/*.deb
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,176 @@
+#!/usr/bin/python3 -I
+"""Efek "Speaker Nendang" untuk speaker laptop.
+
+speaker-bass                 lihat status dan setelan
+speaker-bass on | off        hidup / matikan (aktif lagi setiap login)
+speaker-bass kick 8          atur hentakan kick, 0-10
+speaker-bass treble 6        atur treble, 0-10
+speaker-bass bass 5          atur tebal bass, 0-10
+speaker-bass eq on | off     EQ bawaan pengganti EQ Spotify (jangan nyalakan keduanya)
+speaker-bass reset           kembali ke setelan awal
+"""
+import json, os, re, subprocess, sys
+CONF = os.path.expanduser('~/.config/pipewire/filter-chain.conf.d/speaker-nendang.conf')
+SPEAKER = 'alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__Speaker__sink'
+AWAL = {'kick': 7, 'treble': 4, 'bass': 5}
+# EQ bawaan, diukur dari EQ Spotify pemakai: (jenis, Hz, dB, Q) dan penguatan awal (dB)
+KURVA = [('lowshelf', 56.4, 6.7, 1.124), ('peaking', 150.6, 9.72, 0.74), ('peaking', 405.5, 5.67, 0.924),
+         ('peaking', 1062.4, -1.25, 0.512), ('peaking', 2370.4, 4.55, 0.864), ('highshelf', 15240.1, 6.89, 0.789)]
+AWALAN = -3.6
+
+
+def knobs(s):
+    """Setelan 0-10 -> nilai kontrol filter (dipakai saat membuat file dan saat mengubah langsung)."""
+    k, t, b = s['kick'], s['treble'], s['bass']
+    v = {'kickgain:Min': 1 - 0.07 * k, 'kickgain:Max': 1 + 0.08 * k, 'snapgain:Max': 1 + 0.05 * k + 0.05 * t}
+    for c in 'LR':
+        v[f'eqpre{c}:Mult'] = 10 ** (AWALAN / 20) if s['eq'] else 1
+        for i, band in enumerate(KURVA, 1): v[f'eq{i}{c}:Gain'] = band[2] if s['eq'] else 0
+        v[f'lowlvl{c}:Mult'] = 10 ** (((b - 5) * 1.2 + 1.2) / 20)
+        v[f'sum{c}:Gain 4'] = 0.2 * b
+        v[f'pres{c}:Gain'] = 0.35 * k + 0.25 * t
+        v[f'air{c}:Gain'] = 1.1 * t
+    return {a: round(float(x), 4) for a, x in v.items()}
+
+
+def build(s, target=SPEAKER, suf=''):
+    val, N, K = knobs(s), [], []
+    def node(name, label, _cfg=None, **ctl):
+        for full, x in val.items():
+            n, p = full.split(':')
+            if n == name: ctl[p] = x
+        c = ' '.join(f'"{k}" = {float(x)}' for k, x in ctl.items())
+        N.append(f'{{ type = builtin name = {name} label = {label}' + (f' config = {{ {_cfg} }}' if _cfg else '')
+                 + (f' control = {{ {c} }}' if c else '') + ' }')
+        return name
+    def link(a, b): K.append(f'{{ output = "{a}" input = "{b}" }}')
+    def bq(name, kind, f, q=0.7071, g=0.0): return node(name, 'bq_' + kind, Freq=f, Q=q, Gain=g)
+    def lin(name, mult, add=0.0): return node(name, 'linear', Mult=mult, Add=add)
+    def mul(name, *src):
+        node(name, 'mult')
+        for i, a in enumerate(src, 1): link(f'{a}:Out', f'{name}:In {i}')
+        return name
+    def chain(*n):
+        for a, b in zip(n, n[1:]): link(f'{a}:Out', f'{b}:In')
+        return n[-1]
+    def mono(name, a, b):
+        node(name, 'mixer', **{'Gain 1': 0.5, 'Gain 2': 0.5}); link(f'{a}:Out', f'{name}:In 1'); link(f'{b}:Out', f'{name}:In 2')
+        return name
+    def attack(p, src, fast, slow, k, pangkat):
+        """(level cepat / level lambat)^pangkat: melonjak hanya saat ada pukulan."""
+        chain(src, node(p + 'abs', 'abs'))
+        chain(p + 'abs', bq(p + 'fast', 'lowpass', fast, 0.5))
+        chain(p + 'abs', bq(p + 'slow', 'lowpass', slow, 0.5), lin(p + 'slowk', k, 0.0015), node(p + 'inv', 'recip'))
+        return mul(p + 'ratio', *[p + 'fast', p + 'inv'] * pangkat)
+    note = lambda t: N.append(f'# {t}')
+
+    note('0. EQ bawaan (bernilai 0 dB bila eq off)')
+    for c in 'LR':
+        chain(node(f'src{c}', 'copy'), lin(f'eqpre{c}', 1.0), *[bq(f'eq{i}{c}', j, float(f), q) for i, (j, f, _, q) in enumerate(KURVA, 1)], node(f'in{c}', 'copy'))
+    note('1. Buang sub-bass yang tidak bisa dibunyikan speaker; audio ditunda 10 ms supaya pukulan terdeteksi lebih dulu')
+    for c in 'LR':
+        chain(f'in{c}', bq(f'hpa{c}', 'highpass', 65.0, 0.5412), bq(f'hpb{c}', 'highpass', 65.0, 1.3066),
+              node(f'dly{c}', 'delay', '"max-delay" = 0.03', **{'Delay (s)': 0.010}))
+    note('2. Pisah tiga pita: bass < 200 Hz, tengah, treble > 2200 Hz')
+    for c in 'LR':
+        chain(f'dly{c}', bq(f'loa{c}', 'lowpass', 200.0), bq(f'lob{c}', 'lowpass', 200.0))
+        chain(f'dly{c}', bq(f'ha{c}', 'highpass', 200.0), bq(f'hb{c}', 'highpass', 200.0))
+        chain(f'hb{c}', bq(f'mia{c}', 'lowpass', 2200.0), bq(f'mib{c}', 'lowpass', 2200.0))
+        chain(f'hb{c}', bq(f'tra{c}', 'highpass', 2200.0), bq(f'trb{c}', 'highpass', 2200.0))
+    note('3. Kick: bass berkelanjutan diratakan pelan, pukulan dinaikkan')
+    chain(mono('scmono', 'hpbL', 'hpbR'), bq('sclo1', 'lowpass', 200.0), bq('sclo2', 'lowpass', 200.0))
+    attack('k', 'sclo2', 28.0, 2.5, 1.2, 4); chain('kratio', node('kickgain', 'clamp', Min=0.7, Max=2.0))
+    chain('kabs', bq('bassenv', 'lowpass', 1.5, 0.5), lin('bassk', 7.0, 0.001), node('bassinv', 'recip'), node('basslim', 'clamp', Min=0.25, Max=1.0))
+    for c in 'LR':
+        chain(f'lob{c}', bq(f'body{c}', 'peaking', 130.0, 0.9, 2.0), lin(f'lowlvl{c}', 1.0)); mul(f'low{c}', f'lowlvl{c}', 'kickgain', 'basslim')
+    note('4. Treble: kejernihan dinaikkan, ketukan snare / hi-hat / klik kick dipertegas')
+    chain('scmono', bq('schi1', 'highpass', 2200.0), bq('schi2', 'highpass', 2200.0))
+    attack('t', 'schi2', 60.0, 4.0, 1.1, 2); chain('tratio', node('snapgain', 'clamp', Min=1.0, Max=1.5))
+    for c in 'LR':
+        chain(f'trb{c}', bq(f'pres{c}', 'peaking', 3600.0, 0.9), bq(f'air{c}', 'highshelf', 7000.0, 0.7071)); mul(f'hi{c}', f'air{c}', 'snapgain')
+    note('5. Bass psikoakustik: nada < 110 Hz menjadi harmonik yang sanggup dibunyikan speaker')
+    chain(mono('submono', 'inL', 'inR'), bq('sub0', 'highpass', 30.0), bq('sub1', 'lowpass', 105.0), bq('sub2', 'lowpass', 105.0), node('subabs', 'abs'),
+          bq('har1', 'highpass', 95.0), bq('har2', 'highpass', 95.0), bq('har3', 'lowpass', 380.0),
+          node('hardly', 'delay', '"max-delay" = 0.03', **{'Delay (s)': 0.010}))
+    mul('harm', 'hardly', 'kickgain', 'basslim')
+    note('6. Gabungkan, kurangi dengung 380 Hz, lalu batas halus supaya tidak pecah')
+    for c in 'LR':
+        node(f'sum{c}', 'mixer', **{'Gain 1': 1.0, 'Gain 2': 1.0, 'Gain 3': 1.0})
+        chain(f'mib{c}', bq(f'mud{c}', 'peaking', 380.0, 0.9, -3.0))
+        for i, a in enumerate([f'low{c}', f'mud{c}', f'hi{c}', 'harm'], 1): link(f'{a}:Out', f'sum{c}:In {i}')
+        chain(f'sum{c}', lin(f'pre{c}', 1.0), node(f'abs{c}', 'abs'))
+    node('peak', 'max'); link('absL:Out', 'peak:In 1'); link('absR:Out', 'peak:In 2')
+    chain('peak', bq('limenv', 'lowpass', 20.0, 0.5), lin('limk', 1.5, 0.001), node('liminv', 'recip'), node('limgain', 'clamp', Min=0.0, Max=1.0))
+    for c in 'LR':
+        mul(f'lim{c}', f'pre{c}', 'limgain'); mul(f'p4{c}', *[f'lim{c}'] * 4)      # y = x / (1 + x^4)^(1/4)
+        chain(f'p4{c}', lin(f'p4k{c}', 1.0, 1.0), node(f'rt1{c}', 'sqrt'), node(f'rt2{c}', 'sqrt'), node(f'soft{c}', 'recip'))
+        chain(mul(f'sat{c}', f'lim{c}', f'soft{c}'), lin(f'out{c}', 0.97))
+    nl = '\n                    '
+    return f'''# Speaker Nendang: bass bulat, kick dan treble tegas untuk speaker laptop MSI. Dibuat oleh perintah speaker-bass.
+# setelan: {json.dumps(s)}
+# Hanya aktif di speaker laptop; headphone dan HDMI tidak terpengaruh.
+# Hapus total: hapus file ini lalu jalankan  systemctl --user restart filter-chain
+context.modules = [
+    {{ name = libpipewire-module-filter-chain
+        args = {{
+            node.description = "Speaker Nendang"
+            media.name       = "Speaker Nendang"
+            filter.graph = {{
+                nodes = [
+                    {nl.join(N)}
+                ]
+                links = [
+                    {nl.join(K)}
+                ]
+                inputs  = [ "srcL:In" "srcR:In" ]
+                outputs = [ "outL:Out" "outR:Out" ]
+            }}
+            audio.rate = 48000
+            audio.channels = 2
+            audio.position = [ FL FR ]
+            capture.props = {{
+                node.name   = "speaker_nendang{suf}.input"
+                media.class = Audio/Sink
+                filter.smart = true
+                filter.smart.name = "speaker_nendang{suf}"
+                filter.smart.target = {{ node.name = "{target}" }}
+            }}
+            playback.props = {{
+                node.name    = "speaker_nendang{suf}.output"
+                node.passive = true
+            }}
+        }}
+    }}
+]
+'''
+
+
+def load():
+    try: return {**AWAL, 'eq': False, **json.loads(re.search(r'^# setelan: (.*)$', open(CONF).read(), re.M).group(1))}
+    except (OSError, AttributeError, ValueError): return {**AWAL, 'eq': False}
+
+def save(s):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    with open(CONF + '.tmp', 'w') as f: f.write(build(s))
+    os.replace(CONF + '.tmp', CONF)
+
+def node_id():
+    for o in json.loads(subprocess.run(['pw-dump'], capture_output=True, text=True).stdout or '[]'):
+        if ((o.get('info') or {}).get('props') or {}).get('node.name') == 'speaker_nendang.input': return str(o['id'])
+    sys.exit('Efek tidak termuat. Coba: systemctl --user restart filter-chain')
+
+def main(a):
+    if a and a[0] == '--uji': open(a[1], 'w').write(build({**AWAL, 'eq': False, **json.loads(a[3] if len(a) > 3 else '{}')}, a[2], '_uji')); return
+    s = load()
+    if a in (['on'], ['off']):
+        subprocess.run(['pw-metadata', '-n', 'filters', node_id(), 'filter.smart.disabled', 'true' if a[0] == 'off' else 'false', 'Spa:String:JSON'], stdout=subprocess.DEVNULL)
+    elif a in (['reset'], ['eq', 'on'], ['eq', 'off']) or (len(a) == 2 and a[0] in AWAL and re.fullmatch(r'\d+', a[1]) and int(a[1]) <= 10):
+        s = {**s, **AWAL} if a == ['reset'] else {**s, a[0]: a[1] == 'on' if a[0] == 'eq' else int(a[1])}
+        save(s)
+        p = ' '.join(f'"{k}" {v}' for k, v in knobs(s).items())
+        subprocess.run(['pw-cli', 's', node_id(), 'Props', f'{{ params = [ {p} ] }}'], stdout=subprocess.DEVNULL)
+    elif a not in ([], ['status']): sys.exit(__doc__.strip())
+    m = subprocess.run(['pw-metadata', '-n', 'filters', node_id(), 'filter.smart.disabled'], capture_output=True, text=True).stdout
+    print('Speaker Nendang:', 'MATI (suara asli)' if "value:'true'" in m else 'AKTIF', '|', '  '.join(f'{k} {v}' for k, v in s.items() if k != 'eq'), '| eq', 'on' if s['eq'] else 'off')
+
+if __name__ == '__main__': main(sys.argv[1:])

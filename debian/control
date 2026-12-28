@@ -1,0 +1,38 @@
+Source: boomlet
+Section: sound
+Priority: optional
+Maintainer: Saladin <234761924+SaladinSetyo@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo,
+ desktop-file-utils <!nocheck>,
+ gettext,
+ libadwaita-1-dev (>= 1.8),
+ libglib2.0-dev-bin,
+ libgtk-4-dev (>= 4.20),
+ python3 <!nocheck>,
+ rustc (>= 1.85),
+Standards-Version: 4.7.2
+Homepage: https://github.com/SaladinSetyo/boomlet
+
+Package: boomlet
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+ libadwaita-1-0 (>= 1.8),
+ libgtk-4-1 (>= 4.20),
+ pipewire (>= 1.4),
+ pipewire-bin (>= 1.4),
+ systemd,
+ wireplumber (>= 0.5),
+Description: speaker tuning for the MSI Prestige 16 AI+
+ Boomlet makes the speaker of this laptop sound rounder and clearer on
+ Linux. It shapes the sound of every app with PipeWire's own filters and
+ leaves headphones and other outputs alone.
+ .
+ It has presets made for music, films and podcasts on this speaker, a
+ six-band equalizer to drag on a live graph, controls for kick, treble
+ and bass, and one switch to compare with the original sound. Changes are
+ heard at once, without clicks, and are kept for the next login.

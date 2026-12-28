@@ -1,0 +1,283 @@
+# Indonesian translations for boomlet package.
+# Copyright (C) 2026 THE boomlet'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the boomlet package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: boomlet\n"
+"Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
+"POT-Creation-Date: 2026-12-28 23:23+0700\n"
+"PO-Revision-Date: 2026-12-28 22:29+0700\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/cli.rs:12
+msgid ""
+"Boomlet: speaker tuning for the MSI Prestige 16 AI+\n"
+"\n"
+"boomlet                     open the window\n"
+"boomlet status              show what is active\n"
+"boomlet on | off            use the effect, or hear the original sound (on "
+"again at every login)\n"
+"boomlet preset              list the presets\n"
+"boomlet preset NAME         switch to a preset\n"
+"boomlet kick 0-10           how hard kicks hit\n"
+"boomlet treble 0-10         how clear the treble is\n"
+"boomlet bass 0-10           how full the bass is\n"
+"boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, "
+"2400 or 15000 Hz, -12 to 12 dB\n"
+"boomlet eq on | off         use the six equalizer bands, or leave them flat\n"
+"boomlet reset               go back to the Music preset\n"
+"boomlet --version           show the version"
+msgstr ""
+"Boomlet: penyetel speaker untuk MSI Prestige 16 AI+\n"
+"\n"
+"boomlet                     buka jendela\n"
+"boomlet status              lihat apa yang aktif\n"
+"boomlet on | off            pakai efek, atau dengar suara asli (aktif lagi "
+"setiap login)\n"
+"boomlet preset              daftar preset\n"
+"boomlet preset NAMA         ganti preset\n"
+"boomlet kick 0-10           sekeras apa hentakan kick\n"
+"boomlet treble 0-10         sejernih apa treble\n"
+"boomlet bass 0-10           setebal apa bass\n"
+"boomlet band HZ DB          geser satu pita EQ: 60, 150, 400, 1000, 2400, "
+"atau 15000 Hz, -12 sampai 12 dB\n"
+"boomlet eq on | off         pakai keenam pita EQ, atau biarkan rata\n"
+"boomlet reset               kembali ke preset Musik\n"
+"boomlet --version           lihat versi"
+
+#: src/cli.rs:32
+msgid ""
+"The effect is not loaded. Start it with: systemctl --user restart filter-"
+"chain"
+msgstr ""
+"Efeknya belum dimuat. Jalankan dengan: systemctl --user restart filter-chain"
+
+#: src/cli.rs:75
+msgid "own sound"
+msgstr "suara sendiri"
+
+#: src/cli.rs:77
+msgid "not loaded"
+msgstr "belum dimuat"
+
+#: src/cli.rs:78
+msgid "off, original sound"
+msgstr "mati, suara asli"
+
+#: src/cli.rs:79
+#, rust-format
+msgid "waiting, sound goes to {}"
+msgstr "menunggu, suara keluar di {}"
+
+#: src/cli.rs:80
+msgid "on"
+msgstr "aktif"
+
+#: src/cli.rs:124
+#, rust-format
+msgid "There is no preset called {}. See them with: boomlet preset"
+msgstr "Tidak ada preset bernama {}. Lihat daftarnya dengan: boomlet preset"
+
+#: src/i18n.rs:26
+msgid "Music"
+msgstr "Musik"
+
+#: src/i18n.rs:27
+msgid "Film"
+msgstr "Film"
+
+#: src/i18n.rs:28
+msgid "Podcast"
+msgstr "Podcast"
+
+#: src/i18n.rs:29
+msgid "Flat"
+msgstr "Polos"
+
+#: src/ui/eq_view.rs:244
+msgid "Air"
+msgstr "Desis"
+
+#: src/ui/eq_view.rs:244
+msgid "Body"
+msgstr "Badan"
+
+#: src/ui/eq_view.rs:244
+msgid "Clarity"
+msgstr "Jernih"
+
+#: src/ui/eq_view.rs:244
+msgid "Deep"
+msgstr "Dalam"
+
+#: src/ui/eq_view.rs:244
+msgid "Voice"
+msgstr "Suara"
+
+#: src/ui/eq_view.rs:244
+msgid "Warmth"
+msgstr "Hangat"
+
+#: src/ui/window.rs:73
+msgid "About Boomlet"
+msgstr "Tentang Boomlet"
+
+#: src/ui/window.rs:74
+msgid "Quit"
+msgstr "Keluar"
+
+#: src/ui/window.rs:78
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+#: src/ui/window.rs:85
+msgid "Turn off to hear the original sound"
+msgstr "Matikan untuk mendengar suara asli"
+
+#: src/ui/window.rs:88
+msgid "Effect"
+msgstr "Efek"
+
+#: src/ui/window.rs:96
+msgid "Round bass, kicks that land"
+msgstr "Bass bulat, kick nendang"
+
+#: src/ui/window.rs:97
+msgid "Clear dialogue, full big scenes"
+msgstr "Dialog jelas, adegan besar terasa"
+
+#: src/ui/window.rs:98
+msgid "Voices up front, no boom"
+msgstr "Suara orang jelas di depan"
+
+#: src/ui/window.rs:115 src/ui/window.rs:343
+msgid "My Presets"
+msgstr "Preset Saya"
+
+#: src/ui/window.rs:125
+msgid "Equalizer"
+msgstr "Ekualiser"
+
+#: src/ui/window.rs:133
+msgid "Bass"
+msgstr "Bass"
+
+#: src/ui/window.rs:133
+msgid "Kick"
+msgstr "Kick"
+
+#: src/ui/window.rs:133
+msgid "Treble"
+msgstr "Treble"
+
+#: src/ui/window.rs:157
+msgid "Reset to Music"
+msgstr "Kembali ke Musik"
+
+#: src/ui/window.rs:161 src/ui/window.rs:575
+msgid "Save as Preset"
+msgstr "Simpan sebagai Preset"
+
+#: src/ui/window.rs:357
+msgid "Off: this is the original sound"
+msgstr "Mati: ini suara asli"
+
+#: src/ui/window.rs:358
+msgid "Changes apply when the laptop speaker is back"
+msgstr "Perubahan terdengar saat speaker laptop dipakai lagi"
+
+#: src/ui/window.rs:359
+msgid "Your own sound, not saved as a preset yet"
+msgstr "Suara racikanmu, belum disimpan sebagai preset"
+
+#: src/ui/window.rs:360
+msgid "Shaping the laptop speaker"
+msgstr "Sedang mengatur speaker laptop"
+
+#: src/ui/window.rs:368
+msgid ""
+"This computer does not have the speaker Boomlet is made for, so nothing is "
+"changed."
+msgstr ""
+"Komputer ini tidak punya speaker yang didukung Boomlet, jadi tidak ada yang "
+"diubah."
+
+#: src/ui/window.rs:370
+msgid "Start Effect"
+msgstr "Jalankan Efek"
+
+#: src/ui/window.rs:370
+msgid "The effect is not running."
+msgstr "Efeknya belum berjalan."
+
+#: src/ui/window.rs:372
+#, rust-format
+msgid ""
+"Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
+msgstr ""
+"Suara keluar di {}. Boomlet hanya mengatur speaker laptop, jadi sedang "
+"dijeda."
+
+#: src/ui/window.rs:520
+#, rust-format
+msgid "Delete {}"
+msgstr "Hapus {}"
+
+#: src/ui/window.rs:546
+msgid "Change the sound, then choose Save as Preset to keep it here."
+msgstr ""
+"Ubah suaranya, lalu pilih Simpan sebagai Preset untuk menyimpannya di sini."
+
+#: src/ui/window.rs:571
+msgid "Name"
+msgstr "Nama"
+
+#: src/ui/window.rs:580
+msgid "Cancel"
+msgstr "Batal"
+
+#: src/ui/window.rs:580 src/ui/window.rs:585
+msgid "Save"
+msgstr "Simpan"
+
+#: src/ui/window.rs:585
+msgid "Replace"
+msgstr "Ganti"
+
+#: src/ui/window.rs:587
+msgid "That name belongs to a built-in preset."
+msgstr "Nama itu dipakai preset bawaan."
+
+#: src/ui/window.rs:588
+msgid "A preset with this name exists and will be replaced."
+msgstr "Preset dengan nama ini sudah ada dan akan diganti."
+
+#: src/ui/window.rs:590
+#, rust-format
+msgid "Saved {}"
+msgstr "{} tersimpan"
+
+#: src/ui/window.rs:646
+#, rust-format
+msgid "Deleted {}"
+msgstr "{} dihapus"
+
+#: src/ui/window.rs:646
+msgid "Undo"
+msgstr "Urungkan"
+
+#: src/ui/window.rs:647
+#, rust-format
+msgid "Restored {}"
+msgstr "{} dikembalikan"
+
+#: src/ui/window.rs:666
+msgid "Speaker tuning for the MSI Prestige 16 AI+"
+msgstr "Penyetel speaker untuk MSI Prestige 16 AI+"

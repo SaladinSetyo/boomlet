@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+# Cargo fetches the exact crates named in Cargo.lock, so building needs the network once.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+# Debian's own Rust, also where rustup comes first in PATH: debhelper hides the home folder rustup needs.
+export CARGO = /usr/bin/cargo
+export RUSTC = /usr/bin/rustc
+export RUSTDOC = /usr/bin/rustdoc
+export CARGO_HOME ?= $(CURDIR)/target/cargo-home
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(MAKE) check
+endif
+
+# Keep target/: it is Cargo's cache, and Cargo knows what is out of date.
+override_dh_auto_clean:

@@ -1,0 +1,68 @@
+/* Boomlet's own calm blue. */
+:root {
+  --accent-bg-color: #2f5f8f;
+  --accent-fg-color: #ffffff;
+  --accent-color: #2f5f8f;
+  --window-bg-color: #f3f5f8;
+  --headerbar-bg-color: #f3f5f8;
+  --view-bg-color: #ffffff;
+  --card-bg-color: #ffffff;
+  --popover-bg-color: #ffffff;
+  --dialog-bg-color: #f3f5f8;
+  --bl-dim: #56626e;
+  --bl-chosen: #dde8f3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-color: #8fb6de;
+    --window-bg-color: #15181d;
+    --headerbar-bg-color: #15181d;
+    --view-bg-color: #1e232a;
+    --card-bg-color: #1e232a;
+    --popover-bg-color: #262c34;
+    --dialog-bg-color: #1e232a;
+    --bl-dim: #9aa5b1;
+    --bl-chosen: #22364a;
+  }
+}
+
+.brand-mark { color: var(--accent-color); }
+.dim { color: var(--bl-dim); }
+.panel { background-color: var(--card-bg-color); border-radius: 16px; }
+.panel.levels { padding: 14px 24px 10px; }
+.panel.waiting { opacity: 0.55; }
+
+banner > revealer > widget { background-color: var(--bl-chosen); color: var(--window-fg-color); }
+
+toggle-group.scenes { background-color: var(--card-bg-color); border-radius: 16px; padding: 5px; box-shadow: none; }
+toggle-group.scenes toggle { border-radius: 12px; padding: 10px 14px; }
+toggle-group.scenes toggle:checked { background-color: var(--bl-chosen); box-shadow: none; }
+toggle-group.scenes toggle:checked .scene-name { color: var(--accent-color); }
+toggle-group.scenes separator { background: none; }
+.scene-name { font-weight: 700; }
+.scene-about { font-size: 0.87em; font-weight: 400; color: var(--bl-dim); }
+
+.eq-grid { color: var(--bl-dim); }
+.eq-wave, .eq-curve { color: var(--accent-color); }
+.eq-axis { font-size: 0.82em; color: var(--bl-dim); }
+.band-name { font-weight: 700; font-size: 0.95em; }
+.band-value { font-weight: 700; font-size: 0.95em; color: var(--accent-color); font-feature-settings: "tnum"; }
+.band-hz { font-size: 0.87em; color: var(--bl-dim); }
+
+band .track { background-color: alpha(var(--bl-dim), 0.2); border-radius: 2px; }
+band .stem { background-color: var(--accent-color); border-radius: 2px; }
+band .ring {
+  background-color: var(--card-bg-color);
+  border: 3px solid var(--accent-color);
+  border-radius: 999px;
+  outline: 0 solid transparent;
+  transition: outline-color 120ms, outline-width 120ms;
+}
+band:hover .ring { outline: 4px solid alpha(var(--accent-color), 0.18); }
+band.moving .ring { outline: 7px solid alpha(var(--accent-color), 0.24); }
+band:focus-visible .ring { outline: 2px solid var(--accent-color); outline-offset: 3px; }
+
+.level-value { font-weight: 700; color: var(--accent-color); font-feature-settings: "tnum"; }
+.preset-row { border-radius: 9px; }
+.preset-row.chosen label { color: var(--accent-color); }

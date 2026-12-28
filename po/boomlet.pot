@@ -1,0 +1,262 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the boomlet package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: boomlet\n"
+"Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
+"POT-Creation-Date: 2026-12-28 23:23+0700\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/cli.rs:12
+msgid ""
+"Boomlet: speaker tuning for the MSI Prestige 16 AI+\n"
+"\n"
+"boomlet                     open the window\n"
+"boomlet status              show what is active\n"
+"boomlet on | off            use the effect, or hear the original sound (on "
+"again at every login)\n"
+"boomlet preset              list the presets\n"
+"boomlet preset NAME         switch to a preset\n"
+"boomlet kick 0-10           how hard kicks hit\n"
+"boomlet treble 0-10         how clear the treble is\n"
+"boomlet bass 0-10           how full the bass is\n"
+"boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, "
+"2400 or 15000 Hz, -12 to 12 dB\n"
+"boomlet eq on | off         use the six equalizer bands, or leave them flat\n"
+"boomlet reset               go back to the Music preset\n"
+"boomlet --version           show the version"
+msgstr ""
+
+#: src/cli.rs:32
+msgid ""
+"The effect is not loaded. Start it with: systemctl --user restart filter-"
+"chain"
+msgstr ""
+
+#: src/cli.rs:75
+msgid "own sound"
+msgstr ""
+
+#: src/cli.rs:77
+msgid "not loaded"
+msgstr ""
+
+#: src/cli.rs:78
+msgid "off, original sound"
+msgstr ""
+
+#: src/cli.rs:79
+#, rust-format
+msgid "waiting, sound goes to {}"
+msgstr ""
+
+#: src/cli.rs:80
+msgid "on"
+msgstr ""
+
+#: src/cli.rs:124
+#, rust-format
+msgid "There is no preset called {}. See them with: boomlet preset"
+msgstr ""
+
+#: src/i18n.rs:26
+msgid "Music"
+msgstr ""
+
+#: src/i18n.rs:27
+msgid "Film"
+msgstr ""
+
+#: src/i18n.rs:28
+msgid "Podcast"
+msgstr ""
+
+#: src/i18n.rs:29
+msgid "Flat"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Air"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Body"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Clarity"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Deep"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Voice"
+msgstr ""
+
+#: src/ui/eq_view.rs:244
+msgid "Warmth"
+msgstr ""
+
+#: src/ui/window.rs:73
+msgid "About Boomlet"
+msgstr ""
+
+#: src/ui/window.rs:74
+msgid "Quit"
+msgstr ""
+
+#: src/ui/window.rs:78
+msgid "Main Menu"
+msgstr ""
+
+#: src/ui/window.rs:85
+msgid "Turn off to hear the original sound"
+msgstr ""
+
+#: src/ui/window.rs:88
+msgid "Effect"
+msgstr ""
+
+#: src/ui/window.rs:96
+msgid "Round bass, kicks that land"
+msgstr ""
+
+#: src/ui/window.rs:97
+msgid "Clear dialogue, full big scenes"
+msgstr ""
+
+#: src/ui/window.rs:98
+msgid "Voices up front, no boom"
+msgstr ""
+
+#: src/ui/window.rs:115 src/ui/window.rs:343
+msgid "My Presets"
+msgstr ""
+
+#: src/ui/window.rs:125
+msgid "Equalizer"
+msgstr ""
+
+#: src/ui/window.rs:133
+msgid "Bass"
+msgstr ""
+
+#: src/ui/window.rs:133
+msgid "Kick"
+msgstr ""
+
+#: src/ui/window.rs:133
+msgid "Treble"
+msgstr ""
+
+#: src/ui/window.rs:157
+msgid "Reset to Music"
+msgstr ""
+
+#: src/ui/window.rs:161 src/ui/window.rs:575
+msgid "Save as Preset"
+msgstr ""
+
+#: src/ui/window.rs:357
+msgid "Off: this is the original sound"
+msgstr ""
+
+#: src/ui/window.rs:358
+msgid "Changes apply when the laptop speaker is back"
+msgstr ""
+
+#: src/ui/window.rs:359
+msgid "Your own sound, not saved as a preset yet"
+msgstr ""
+
+#: src/ui/window.rs:360
+msgid "Shaping the laptop speaker"
+msgstr ""
+
+#: src/ui/window.rs:368
+msgid ""
+"This computer does not have the speaker Boomlet is made for, so nothing is "
+"changed."
+msgstr ""
+
+#: src/ui/window.rs:370
+msgid "Start Effect"
+msgstr ""
+
+#: src/ui/window.rs:370
+msgid "The effect is not running."
+msgstr ""
+
+#: src/ui/window.rs:372
+#, rust-format
+msgid ""
+"Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
+msgstr ""
+
+#: src/ui/window.rs:520
+#, rust-format
+msgid "Delete {}"
+msgstr ""
+
+#: src/ui/window.rs:546
+msgid "Change the sound, then choose Save as Preset to keep it here."
+msgstr ""
+
+#: src/ui/window.rs:571
+msgid "Name"
+msgstr ""
+
+#: src/ui/window.rs:580
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/window.rs:580 src/ui/window.rs:585
+msgid "Save"
+msgstr ""
+
+#: src/ui/window.rs:585
+msgid "Replace"
+msgstr ""
+
+#: src/ui/window.rs:587
+msgid "That name belongs to a built-in preset."
+msgstr ""
+
+#: src/ui/window.rs:588
+msgid "A preset with this name exists and will be replaced."
+msgstr ""
+
+#: src/ui/window.rs:590
+#, rust-format
+msgid "Saved {}"
+msgstr ""
+
+#: src/ui/window.rs:646
+#, rust-format
+msgid "Deleted {}"
+msgstr ""
+
+#: src/ui/window.rs:646
+msgid "Undo"
+msgstr ""
+
+#: src/ui/window.rs:647
+#, rust-format
+msgid "Restored {}"
+msgstr ""
+
+#: src/ui/window.rs:666
+msgid "Speaker tuning for the MSI Prestige 16 AI+"
+msgstr ""

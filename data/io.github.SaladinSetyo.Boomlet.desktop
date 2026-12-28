@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Boomlet
+GenericName=Speaker Equalizer
+GenericName[id]=Ekualiser Speaker
+Comment=Shape the sound of the laptop speaker
+Comment[id]=Atur suara speaker laptop
+Exec=boomlet
+Icon=io.github.SaladinSetyo.Boomlet
+Categories=AudioVideo;Audio;Mixer;GNOME;GTK;
+Keywords=equalizer;eq;speaker;bass;kick;treble;sound;audio;suara;
+Keywords[id]=ekualiser;eq;speaker;bass;kick;treble;suara;audio;
+StartupNotify=true

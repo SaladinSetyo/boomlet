@@ -1,0 +1,13 @@
+target/
+/debian/.debhelper/
+/debian/boomlet/
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper.log
+/debian/debhelper-build-stamp
+__pycache__/
+/legacy/alat-uji/xdg/
+*.log
+dist/
+/PROMPT.md
+/RINGKASAN.md

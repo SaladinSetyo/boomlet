@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.SaladinSetyo.Boomlet</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Boomlet</name>
+  <summary>Shape the sound of the laptop speaker</summary>
+  <developer id="io.github.saladinsetyo">
+    <name>Saladin Setyo</name>
+  </developer>
+  <description>
+    <p>
+      Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of
+      every app with PipeWire's own filters, and leaves headphones and other outputs alone.
+    </p>
+    <ul>
+      <li>Presets made for music, films and podcasts on this speaker, and your own</li>
+      <li>Six bands to drag on the graph, heard at once and without clicks</li>
+      <li>A live wave that shows what the speaker plays at each frequency</li>
+      <li>One switch to compare with the original sound</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.SaladinSetyo.Boomlet.desktop</launchable>
+  <url type="homepage">https://github.com/SaladinSetyo/boomlet</url>
+  <url type="bugtracker">https://github.com/SaladinSetyo/boomlet/issues</url>
+  <provides>
+    <binary>boomlet</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-28">
+      <description>
+        <p>First version.</p>
+      </description>
+    </release>
+  </releases>
+</component>
