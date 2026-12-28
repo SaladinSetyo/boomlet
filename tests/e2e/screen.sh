@@ -3,6 +3,7 @@
 set -eu
 # Xvfb picks a free number and tells it; a number picked here could belong to a test that runs at the same time.
 Xvfb -displayfd 3 -screen 0 "${SCREEN:-900x720}x24" 3> "$BOOMLET_SANDBOX/display" >/dev/null 2>&1 & x=$!
+echo $x > "$BOOMLET_SANDBOX/xvfb.pid"
 trap 'kill $x 2>/dev/null' EXIT
 for _ in $(seq 100); do [ -s "$BOOMLET_SANDBOX/display" ] && break; sleep 0.1; done
 n=$(cat "$BOOMLET_SANDBOX/display")

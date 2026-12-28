@@ -28,6 +28,18 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.3" date="2026-12-29">
+      <description>
+        <p>Boomlet opens again while music is playing. 0.1.2 could close at once.</p>
+        <p>New since 0.1.1, a wave that keeps up with the music:</p>
+        <ul>
+          <li>The wave moves with the screen, almost three times as smoothly, for the same processor time</li>
+          <li>It is there the moment you come back to the window</li>
+          <li>The speaker can go to sleep again while the window is open</li>
+          <li>About Boomlet tells what the app does and how it works</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-29">
       <description>
         <p>A wave that keeps up with the music.</p>

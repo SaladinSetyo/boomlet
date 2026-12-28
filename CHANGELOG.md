@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-29
+
+### Fixed
+
+- Boomlet closed at once when it was opened while music was playing: the wave was worked out before the window had a size.
+
 ## [0.1.2] - 2026-12-29
 
 ### Added

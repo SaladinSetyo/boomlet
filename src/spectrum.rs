@@ -215,7 +215,7 @@ impl PlayHead {
             }
             _ => goal,
         };
-        Some(self.position.clamp(0.0, tape.end as f64) as u64)
+        Some(self.position.max(0.0).min(tape.end as f64) as u64)
     }
 }
 

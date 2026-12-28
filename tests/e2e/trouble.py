@@ -7,6 +7,7 @@ off in the middle, files that are broken or cannot be written.
 import json
 import os
 import re
+import signal
 import subprocess
 import time
 import window as w
@@ -55,6 +56,24 @@ def silence(song):
     song.wait()
 
 
+def opens_on_a_slow_screen():
+    """Opens the app while a song plays and the screen stands still at different moments, so sound arrives before the
+    window has a size. With a real graphics card that is the usual order."""
+    screen, closed = int(open(BOX + "/xvfb.pid").read()), []
+    for i in range(12):
+        app = subprocess.Popen([w.BOOMLET], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.10 + 0.02 * i)
+        os.kill(screen, signal.SIGSTOP)
+        time.sleep(0.6)
+        os.kill(screen, signal.SIGCONT)
+        time.sleep(0.7)
+        if app.poll() is not None:
+            closed.append(i)
+        app.terminate()
+        app.wait()
+    return closed
+
+
 def save_as(name):
     w.press("Save as Preset")
     until(lambda: w.find("Cancel"))
@@ -73,6 +92,8 @@ def main():
                     "w.write(sys.argv[2], r, x[r * 10:r * 18])", BOX + "/song.wav", BOX + "/loop.wav"])
     song = play()
     time.sleep(1)
+    closed = opens_on_a_slow_screen()
+    check(not closed, f"it opens 12 times out of 12 while a song plays on a slow screen (closed by itself: {len(closed)})")
     log = open(BOX + "/trouble-window.log", "w+")
     window = subprocess.Popen([w.BOOMLET], stdout=log, stderr=log)
     # Only what happens after the window is drawn counts; its appearance is a change in the picture too.

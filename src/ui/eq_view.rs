@@ -34,11 +34,16 @@ impl Plot {
         f64::from(PAD) + span * (GAIN_LIMIT - db) / (2.0 * GAIN_LIMIT)
     }
 
+    /// The height of the equalizer line at `hz`. Bands that add up can pass the edge of the graph; the line stays inside.
+    /// (Not `clamp`, which panics when the graph has no size yet and its bottom is above its top.)
+    fn line(self, gains: &Gains, hz: f64) -> f64 {
+        self.y(curve_db(gains, hz)).max(0.0).min(self.y(-GAIN_LIMIT).max(0.0))
+    }
+
     fn curve(self, gains: &Gains) -> impl Iterator<Item = (f64, f64)> + '_ {
         (0..=240).map(move |i| {
             let hz = LOW_HZ * (HIGH_HZ / LOW_HZ).powf(f64::from(i) / 240.0);
-            // Bands that add up can pass the edge of the graph; the line stays inside.
-            (self.x(hz), self.y(curve_db(gains, hz)).clamp(0.0, self.height))
+            (self.x(hz), self.line(gains, hz))
         })
     }
 }
@@ -205,11 +210,15 @@ impl EqView {
         let imp = self.imp();
         let (Some(parts), Some(levels)) = (imp.parts.get(), imp.levels.get()) else { return };
         let plot = Plot { width: parts.wave.width().into(), height: parts.wave.height().into() };
+        // Sound can arrive before the window has been laid out for the first time.
+        if plot.width < 1.0 || plot.height < 1.0 {
+            return;
+        }
         let floor = plot.y(-GAIN_LIMIT);
         let mut ceiling = imp.ceiling.borrow_mut();
         if ceiling.len() != POINTS {
             let gains = imp.gains.get();
-            *ceiling = (0..POINTS).map(|i| plot.y(curve_db(&gains, point_hz(i))).clamp(0.0, floor)).collect();
+            *ceiling = (0..POINTS).map(|i| plot.line(&gains, point_hz(i))).collect();
         }
         let mut crest = imp.crest.borrow_mut();
         crest.clear();
@@ -341,5 +350,35 @@ fn draw_wave(snapshot: &gtk::Snapshot, plot: Plot, color: gdk::RGBA, crest: &[f6
         let tall = 1.2 + (right - left).abs();
         snapshot.append_color(&line, &graphene::Rect::new(x as f32, (left + right - tall) / 2.0, 1.0, tall));
         left = right;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use boomlet::settings::MUSIC_GAINS;
+
+    /// The first version that followed the screen closed at once when music was playing: the graph had no size yet.
+    #[test]
+    fn a_graph_of_any_size_can_be_worked_out() {
+        for height in 0..400 {
+            let plot = Plot { width: f64::from(height), height: f64::from(height) };
+            for gains in [MUSIC_GAINS, [12.0; 6], [-12.0; 6]] {
+                assert!(plot.curve(&gains).all(|(_, y)| y >= 0.0 && y <= f64::from(height)), "{height}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_edge_of_the_wave_goes_through_its_points() {
+        let flat = vec![7.0; POINTS];
+        assert!((0..=(POINTS - 1) * 4).all(|i| (edge(&flat, i as f64 / 4.0) - 7.0).abs() < 1e-9));
+        let ramp: Vec<f64> = (0..POINTS).map(|i| i as f64).collect();
+        assert!((edge(&ramp, 10.25) - 10.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn gains_are_short_and_have_a_real_minus() {
+        assert_eq!([9.72, 0.0, -0.04, -1.25].map(short_db), ["+9.7", "0", "0", "\u{2212}1.2"]);
     }
 }
