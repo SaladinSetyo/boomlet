@@ -12,6 +12,8 @@ use std::{fmt, thread};
 pub enum Error {
     /// The effect's nodes do not exist: the filter-chain service is stopped or has not read the file yet.
     NotLoaded,
+    /// This computer does not have the speaker, and nothing has been set up on it.
+    OtherComputer,
     /// A tool is missing, or it failed; what it said.
     Tool(String),
     /// A file could not be read or written.
@@ -22,6 +24,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::NotLoaded => write!(f, "the effect is not loaded"),
+            Self::OtherComputer => write!(f, "this computer does not have the speaker"),
             Self::Tool(text) | Self::File(text) => write!(f, "{text}"),
         }
     }
@@ -138,10 +141,13 @@ pub fn apply(status: &Status, settings: &Settings) -> Result<(), Error> {
         return if bands.is_empty() { Ok(()) } else { send(node, &bands) };
     };
     let heard = if first >= 0.5 { Path::A } else { Path::B };
-    if new(settings.eq_controls(heard)).is_empty() {
+    let right = new(settings.eq_controls(heard)).is_empty();
+    // A change that was cut off in the middle leaves both paths half open; then the fade is finished here.
+    let settled = first == 0.0 || first == 1.0;
+    if right && settled {
         return Ok(());
     }
-    let next = heard.other();
+    let next = if right { heard } else { heard.other() };
     let quiet = new(settings.eq_controls(next));
     if !quiet.is_empty() {
         send(node, &quiet)?;

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boomlet\n"
 "Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
-"POT-Creation-Date: 2026-12-28 23:23+0700\n"
+"POT-Creation-Date: 2026-12-29 00:02+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,28 +43,34 @@ msgid ""
 "chain"
 msgstr ""
 
-#: src/cli.rs:75
-msgid "own sound"
-msgstr ""
-
-#: src/cli.rs:77
-msgid "not loaded"
+#: src/cli.rs:34 src/ui/window.rs:394
+msgid ""
+"This computer does not have the speaker Boomlet is made for, so nothing is "
+"changed."
 msgstr ""
 
 #: src/cli.rs:78
+msgid "own sound"
+msgstr ""
+
+#: src/cli.rs:80
+msgid "not loaded"
+msgstr ""
+
+#: src/cli.rs:81
 msgid "off, original sound"
 msgstr ""
 
-#: src/cli.rs:79
+#: src/cli.rs:82
 #, rust-format
 msgid "waiting, sound goes to {}"
 msgstr ""
 
-#: src/cli.rs:80
+#: src/cli.rs:83
 msgid "on"
 msgstr ""
 
-#: src/cli.rs:124
+#: src/cli.rs:127
 #, rust-format
 msgid "There is no preset called {}. See them with: boomlet preset"
 msgstr ""
@@ -109,154 +115,152 @@ msgstr ""
 msgid "Warmth"
 msgstr ""
 
-#: src/ui/window.rs:73
+#: src/ui/window.rs:84
 msgid "About Boomlet"
 msgstr ""
 
-#: src/ui/window.rs:74
+#: src/ui/window.rs:85
 msgid "Quit"
 msgstr ""
 
-#: src/ui/window.rs:78
+#: src/ui/window.rs:89
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/window.rs:85
+#: src/ui/window.rs:96
 msgid "Turn off to hear the original sound"
 msgstr ""
 
-#: src/ui/window.rs:88
+#: src/ui/window.rs:99
 msgid "Effect"
 msgstr ""
 
-#: src/ui/window.rs:96
+#: src/ui/window.rs:107
 msgid "Round bass, kicks that land"
 msgstr ""
 
-#: src/ui/window.rs:97
+#: src/ui/window.rs:108
 msgid "Clear dialogue, full big scenes"
 msgstr ""
 
-#: src/ui/window.rs:98
+#: src/ui/window.rs:109
 msgid "Voices up front, no boom"
 msgstr ""
 
-#: src/ui/window.rs:115 src/ui/window.rs:343
+#: src/ui/window.rs:126 src/ui/window.rs:368
 msgid "My Presets"
 msgstr ""
 
-#: src/ui/window.rs:125
+#: src/ui/window.rs:142
 msgid "Equalizer"
 msgstr ""
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Bass"
 msgstr ""
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Kick"
 msgstr ""
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Treble"
 msgstr ""
 
-#: src/ui/window.rs:157
+#: src/ui/window.rs:174
 msgid "Reset to Music"
 msgstr ""
 
-#: src/ui/window.rs:161 src/ui/window.rs:575
+#: src/ui/window.rs:178 src/ui/window.rs:631
 msgid "Save as Preset"
 msgstr ""
 
-#: src/ui/window.rs:357
+#: src/ui/window.rs:383
 msgid "Off: this is the original sound"
 msgstr ""
 
-#: src/ui/window.rs:358
+#: src/ui/window.rs:384
 msgid "Changes apply when the laptop speaker is back"
 msgstr ""
 
-#: src/ui/window.rs:359
+#: src/ui/window.rs:385
 msgid "Your own sound, not saved as a preset yet"
 msgstr ""
 
-#: src/ui/window.rs:360
+#: src/ui/window.rs:386
 msgid "Shaping the laptop speaker"
 msgstr ""
 
-#: src/ui/window.rs:368
-msgid ""
-"This computer does not have the speaker Boomlet is made for, so nothing is "
-"changed."
-msgstr ""
-
-#: src/ui/window.rs:370
+#: src/ui/window.rs:396
 msgid "Start Effect"
 msgstr ""
 
-#: src/ui/window.rs:370
+#: src/ui/window.rs:396
 msgid "The effect is not running."
 msgstr ""
 
-#: src/ui/window.rs:372
+#: src/ui/window.rs:398
 #, rust-format
 msgid ""
 "Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
 msgstr ""
 
-#: src/ui/window.rs:520
+#: src/ui/window.rs:427
+msgid "PipeWire is not running, so nothing can be heard or changed."
+msgstr ""
+
+#: src/ui/window.rs:576
 #, rust-format
 msgid "Delete {}"
 msgstr ""
 
-#: src/ui/window.rs:546
+#: src/ui/window.rs:602
 msgid "Change the sound, then choose Save as Preset to keep it here."
 msgstr ""
 
-#: src/ui/window.rs:571
+#: src/ui/window.rs:627
 msgid "Name"
 msgstr ""
 
-#: src/ui/window.rs:580
+#: src/ui/window.rs:636
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/window.rs:580 src/ui/window.rs:585
+#: src/ui/window.rs:636 src/ui/window.rs:641
 msgid "Save"
 msgstr ""
 
-#: src/ui/window.rs:585
+#: src/ui/window.rs:641
 msgid "Replace"
 msgstr ""
 
-#: src/ui/window.rs:587
+#: src/ui/window.rs:643
 msgid "That name belongs to a built-in preset."
 msgstr ""
 
-#: src/ui/window.rs:588
+#: src/ui/window.rs:644
 msgid "A preset with this name exists and will be replaced."
 msgstr ""
 
-#: src/ui/window.rs:590
+#: src/ui/window.rs:646
 #, rust-format
 msgid "Saved {}"
 msgstr ""
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:702
 #, rust-format
 msgid "Deleted {}"
 msgstr ""
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:703
 msgid "Undo"
 msgstr ""
 
-#: src/ui/window.rs:647
+#: src/ui/window.rs:704
 #, rust-format
 msgid "Restored {}"
 msgstr ""
 
-#: src/ui/window.rs:666
+#: src/ui/window.rs:726
 msgid "Speaker tuning for the MSI Prestige 16 AI+"
 msgstr ""

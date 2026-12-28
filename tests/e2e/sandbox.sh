@@ -37,7 +37,7 @@ cleanup() {
     [ -n "${BOOMLET_KEEP:-}" ] && echo "kept $dir" || rm -rf "$dir"
 }
 trap cleanup EXIT
-start() { "$@" >>"$dir/$(basename "$1").log" 2>&1 & pids+=($!); }
+start() { "$@" >>"$dir/$(basename "$1").log" 2>&1 & pids+=($!); echo $! > "$dir/$(basename "$1").pid"; }
 start dbus-daemon --session --nofork --address="unix:path=$XDG_RUNTIME_DIR/bus"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 start pipewire
@@ -48,7 +48,12 @@ effect=$XDG_CONFIG_HOME/pipewire/filter-chain.conf.d/speaker-nendang.conf
 if [ -n "${BOOMLET_CONF:-}" ]; then cp "$BOOMLET_CONF" "$effect"
 elif [ -n "${BOOMLET_BIN:-}" ]; then "$BOOMLET_BIN" reset >/dev/null 2>&1 || true; fi
 ready=__sink:playback_FL
-if [ -f "$effect" ]; then start pipewire -c filter-chain.conf; echo $! > "$dir/effect.pid"; ready=speaker_nendang.input:playback_FL; fi
+if [ -f "$effect" ]; then
+    main=$(cat "$dir/pipewire.pid")
+    start pipewire -c filter-chain.conf
+    mv "$dir/pipewire.pid" "$dir/effect.pid"; echo "$main" > "$dir/pipewire.pid"
+    ready=speaker_nendang.input:playback_FL
+fi
 for _ in $(seq 50); do pw-link -i 2>/dev/null | grep -q "$ready" && break; sleep 0.1; done
 # The speaker is the usual output of a laptop with nothing plugged in.
 [ "${BOOMLET_SINKS:-Speaker}" = Headphones ] || for _ in $(seq 50); do pw-metadata -n default 0 default.audio.sink 2>/dev/null | grep -q Speaker__sink && break; sleep 0.1; done

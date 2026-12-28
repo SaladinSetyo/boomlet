@@ -13,6 +13,8 @@ look() {
         "$0" > "$BOOMLET_SANDBOX/app.log" 2>&1 & app=$!
         python3 "$HERE/says.py" "$TEXT"
         sleep 0.5
+        [ -n "${KEYS:-}" ] && python3 "$HERE/keys.py" Control r
+        [ -n "${KEYS:-}" ] && "$0" kick 8 >/dev/null 2>&1 && echo "the command did not refuse"
         import -window root "$1"
         file=$XDG_CONFIG_HOME/pipewire/filter-chain.conf.d/speaker-nendang.conf
         [ -f "$file" ] && echo "file: written" || echo "file: none"
@@ -25,8 +27,8 @@ expect() {
 }
 
 unset BOOMLET_BIN BOOMLET_CONF
-expect "another laptop: it says so and changes nothing" \
-    "$(look 9-other-laptop 'does not have the speaker' BOOMLET_SINKS=Headphones)" "file: none"
+expect "another laptop: it says so, and neither keys nor the command change anything" \
+    "$(look 9-other-laptop 'does not have the speaker' BOOMLET_SINKS=Headphones KEYS=1)" "file: none"
 expect "first start: it offers to start, and writes nothing until you ask" "$(look 10-first-start 'Start Effect' A=1)" "file: none"
 # Any real locale will do; LANGUAGE picks the translation. The plain C locale never translates.
 locale=$(locale -a | grep -i -m1 -E '^(id_ID|en_US)\.utf-?8$')

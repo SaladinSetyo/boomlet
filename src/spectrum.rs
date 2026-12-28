@@ -99,7 +99,8 @@ impl Meter {
     pub fn start() -> Self {
         let shared =
             Arc::new(Shared { latest: Mutex::new(None), child: Mutex::new(None), stop: AtomicBool::new(false) });
-        let worker = shared.clone();
+        let (worker, keeper) = (shared.clone(), shared.clone());
+        thread::spawn(move || keep_connected(&keeper));
         thread::spawn(move || {
             while !worker.stop.load(Ordering::Relaxed) {
                 listen(&worker);
@@ -133,7 +134,7 @@ impl Drop for Meter {
 }
 
 fn listen(shared: &Shared) {
-    let name = format!("boomlet_meter_{}", std::process::id());
+    let name = meter_name();
     // "Internal" keeps this out of the desktop's list of recording apps: it is a level meter, not a recording.
     let props = format!(
         "{{ media.class = \"Stream/Input/Audio/Internal\" node.name = {name} node.description = \"Boomlet wave\" }}"
@@ -147,11 +148,17 @@ fn listen(shared: &Shared) {
     if let Ok(mut slot) = shared.child.lock() {
         *slot = Some(child);
     }
-    connect(shared, &name);
+    for _ in 0..30 {
+        if shared.stop.load(Ordering::Relaxed) || connect() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 
     let mut analyzer = Analyzer::default();
     let (mut mono, mut bytes) = (Vec::with_capacity(SIZE + STEP), [0u8; STEP * 8]);
-    while audio.read_exact(&mut bytes).is_ok() && !shared.stop.load(Ordering::Relaxed) {
+    // Stop is asked before each read: without links nothing arrives, and a read would wait for ever.
+    while !shared.stop.load(Ordering::Relaxed) && audio.read_exact(&mut bytes).is_ok() {
         let sample = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         mono.extend(bytes.chunks_exact(8).map(|frame| 0.5 * (sample(&frame[..4]) + sample(&frame[4..]))));
         if mono.len() > SIZE {
@@ -168,19 +175,33 @@ fn listen(shared: &Shared) {
     }
 }
 
-/// Links the speaker's monitor to the meter. The links are passive: they never keep the speaker awake.
-fn connect(shared: &Shared, name: &str) {
-    for side in ["FL", "FR"] {
-        for _ in 0..30 {
-            if shared.stop.load(Ordering::Relaxed) {
-                return;
-            }
-            let (from, to) = (format!("{SPEAKER}:monitor_{side}"), format!("{name}:input_{side}"));
-            let linked = Command::new("pw-link").args(["-P", &from, &to]).stderr(Stdio::null()).status();
-            if linked.is_ok_and(|s| s.success()) {
-                break;
-            }
-            thread::sleep(Duration::from_millis(100));
+fn meter_name() -> String {
+    format!("boomlet_meter_{}", std::process::id())
+}
+
+/// Links the speaker's monitor to the meter. The links are passive: they never keep the speaker awake. Returns whether
+/// both sides are linked now; links that exist already are refused, which changes nothing.
+fn connect() -> bool {
+    let link = |side: &str| {
+        let (from, to) = (format!("{SPEAKER}:monitor_{side}"), format!("{}:input_{side}", meter_name()));
+        Command::new("pw-link").args(["-P", &from, &to]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    };
+    let (left, right) = (link("FL"), link("FR"));
+    left && right
+}
+
+/// The speaker is a new one after WirePlumber restarts, and the links to the old one are gone. So whenever the meter has
+/// been silent for a while, link it again.
+fn keep_connected(shared: &Shared) {
+    let mut quiet = 0;
+    while !shared.stop.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(250));
+        let heard =
+            shared.latest.lock().is_ok_and(|l| l.as_ref().is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(1)));
+        quiet = if heard { 0 } else { quiet + 1 };
+        if quiet >= 16 {
+            quiet = 0;
+            connect();
         }
     }
 }

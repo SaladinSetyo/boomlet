@@ -30,6 +30,9 @@ boomlet --version           show the version",
 pub fn explain(error: &Error) -> String {
     match error {
         Error::NotLoaded => gettext("The effect is not loaded. Start it with: systemctl --user restart filter-chain"),
+        Error::OtherComputer => {
+            gettext("This computer does not have the speaker Boomlet is made for, so nothing is changed.")
+        }
         other => other.to_string(),
     }
 }
@@ -127,9 +130,14 @@ fn work(words: &[&str]) -> Result<ExitCode, Error> {
         }
         return Ok(ExitCode::from(2));
     };
+    let status = pipewire::status();
+    let here = status.as_ref().is_ok_and(|s| s.has_speaker);
+    if !here && store::load().is_none() {
+        return Err(status.err().unwrap_or(Error::OtherComputer));
+    }
     // Saved first: even if the effect is not running now, the next login uses it.
     store::save(&next)?;
-    let status = pipewire::status()?;
+    let status = status?;
     pipewire::apply(&status, &next)?;
     show(&next, &status);
     Ok(ExitCode::SUCCESS)

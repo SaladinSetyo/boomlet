@@ -22,6 +22,8 @@ pub enum Event {
     /// An `Enable` is done; every status after this one knows about it.
     Switched,
     Failed(Error),
+    /// PipeWire does not answer.
+    Lost,
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -58,7 +60,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
     };
     let look = || match pipewire::status() {
         Ok(status) => tell(Event::Status(status)),
-        Err(error) => tell(Event::Failed(error)),
+        Err(_) => tell(Event::Lost),
     };
     let save = |unsaved: &mut Option<(Settings, Instant)>| {
         if let Some((settings, _)) = unsaved.take() {
@@ -111,10 +113,11 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         }
         if let Some(settings) = newest {
             unsaved = Some((settings, Instant::now()));
-            match pipewire::status().and_then(|status| pipewire::apply(&status, &settings)) {
+            match pipewire::status().map(|status| pipewire::apply(&status, &settings)) {
                 // Not running is shown in the window already, and the change is still saved for when it is.
-                Ok(()) | Err(Error::NotLoaded) => {}
-                Err(error) => tell(Event::Failed(error)),
+                Ok(Ok(()) | Err(Error::NotLoaded)) => {}
+                Ok(Err(error)) => tell(Event::Failed(error)),
+                Err(_) => tell(Event::Lost),
             }
         }
         if quit || unsaved.as_ref().is_some_and(|(_, at)| at.elapsed() >= SAVE_AFTER) {

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boomlet\n"
 "Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
-"POT-Creation-Date: 2026-12-28 23:23+0700\n"
+"POT-Creation-Date: 2026-12-29 00:02+0700\n"
 "PO-Revision-Date: 2026-12-28 22:29+0700\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -22,15 +22,13 @@ msgid ""
 "\n"
 "boomlet                     open the window\n"
 "boomlet status              show what is active\n"
-"boomlet on | off            use the effect, or hear the original sound (on "
-"again at every login)\n"
+"boomlet on | off            use the effect, or hear the original sound (on again at every login)\n"
 "boomlet preset              list the presets\n"
 "boomlet preset NAME         switch to a preset\n"
 "boomlet kick 0-10           how hard kicks hit\n"
 "boomlet treble 0-10         how clear the treble is\n"
 "boomlet bass 0-10           how full the bass is\n"
-"boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, "
-"2400 or 15000 Hz, -12 to 12 dB\n"
+"boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, 2400 or 15000 Hz, -12 to 12 dB\n"
 "boomlet eq on | off         use the six equalizer bands, or leave them flat\n"
 "boomlet reset               go back to the Music preset\n"
 "boomlet --version           show the version"
@@ -39,48 +37,47 @@ msgstr ""
 "\n"
 "boomlet                     buka jendela\n"
 "boomlet status              lihat apa yang aktif\n"
-"boomlet on | off            pakai efek, atau dengar suara asli (aktif lagi "
-"setiap login)\n"
+"boomlet on | off            pakai efek, atau dengar suara asli (aktif lagi setiap login)\n"
 "boomlet preset              daftar preset\n"
 "boomlet preset NAMA         ganti preset\n"
 "boomlet kick 0-10           sekeras apa hentakan kick\n"
 "boomlet treble 0-10         sejernih apa treble\n"
 "boomlet bass 0-10           setebal apa bass\n"
-"boomlet band HZ DB          geser satu pita EQ: 60, 150, 400, 1000, 2400, "
-"atau 15000 Hz, -12 sampai 12 dB\n"
+"boomlet band HZ DB          geser satu pita EQ: 60, 150, 400, 1000, 2400, atau 15000 Hz, -12 sampai 12 dB\n"
 "boomlet eq on | off         pakai keenam pita EQ, atau biarkan rata\n"
 "boomlet reset               kembali ke preset Musik\n"
 "boomlet --version           lihat versi"
 
 #: src/cli.rs:32
-msgid ""
-"The effect is not loaded. Start it with: systemctl --user restart filter-"
-"chain"
-msgstr ""
-"Efeknya belum dimuat. Jalankan dengan: systemctl --user restart filter-chain"
+msgid "The effect is not loaded. Start it with: systemctl --user restart filter-chain"
+msgstr "Efeknya belum dimuat. Jalankan dengan: systemctl --user restart filter-chain"
 
-#: src/cli.rs:75
+#: src/cli.rs:34 src/ui/window.rs:394
+msgid "This computer does not have the speaker Boomlet is made for, so nothing is changed."
+msgstr "Komputer ini tidak punya speaker yang didukung Boomlet, jadi tidak ada yang diubah."
+
+#: src/cli.rs:78
 msgid "own sound"
 msgstr "suara sendiri"
 
-#: src/cli.rs:77
+#: src/cli.rs:80
 msgid "not loaded"
 msgstr "belum dimuat"
 
-#: src/cli.rs:78
+#: src/cli.rs:81
 msgid "off, original sound"
 msgstr "mati, suara asli"
 
-#: src/cli.rs:79
+#: src/cli.rs:82
 #, rust-format
 msgid "waiting, sound goes to {}"
 msgstr "menunggu, suara keluar di {}"
 
-#: src/cli.rs:80
+#: src/cli.rs:83
 msgid "on"
 msgstr "aktif"
 
-#: src/cli.rs:124
+#: src/cli.rs:127
 #, rust-format
 msgid "There is no preset called {}. See them with: boomlet preset"
 msgstr "Tidak ada preset bernama {}. Lihat daftarnya dengan: boomlet preset"
@@ -125,159 +122,151 @@ msgstr "Suara"
 msgid "Warmth"
 msgstr "Hangat"
 
-#: src/ui/window.rs:73
+#: src/ui/window.rs:84
 msgid "About Boomlet"
 msgstr "Tentang Boomlet"
 
-#: src/ui/window.rs:74
+#: src/ui/window.rs:85
 msgid "Quit"
 msgstr "Keluar"
 
-#: src/ui/window.rs:78
+#: src/ui/window.rs:89
 msgid "Main Menu"
 msgstr "Menu Utama"
 
-#: src/ui/window.rs:85
+#: src/ui/window.rs:96
 msgid "Turn off to hear the original sound"
 msgstr "Matikan untuk mendengar suara asli"
 
-#: src/ui/window.rs:88
+#: src/ui/window.rs:99
 msgid "Effect"
 msgstr "Efek"
 
-#: src/ui/window.rs:96
+#: src/ui/window.rs:107
 msgid "Round bass, kicks that land"
 msgstr "Bass bulat, kick nendang"
 
-#: src/ui/window.rs:97
+#: src/ui/window.rs:108
 msgid "Clear dialogue, full big scenes"
 msgstr "Dialog jelas, adegan besar terasa"
 
-#: src/ui/window.rs:98
+#: src/ui/window.rs:109
 msgid "Voices up front, no boom"
 msgstr "Suara orang jelas di depan"
 
-#: src/ui/window.rs:115 src/ui/window.rs:343
+#: src/ui/window.rs:126 src/ui/window.rs:368
 msgid "My Presets"
 msgstr "Preset Saya"
 
-#: src/ui/window.rs:125
+#: src/ui/window.rs:142
 msgid "Equalizer"
 msgstr "Ekualiser"
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Bass"
 msgstr "Bass"
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Kick"
 msgstr "Kick"
 
-#: src/ui/window.rs:133
+#: src/ui/window.rs:150
 msgid "Treble"
 msgstr "Treble"
 
-#: src/ui/window.rs:157
+#: src/ui/window.rs:174
 msgid "Reset to Music"
 msgstr "Kembali ke Musik"
 
-#: src/ui/window.rs:161 src/ui/window.rs:575
+#: src/ui/window.rs:178 src/ui/window.rs:631
 msgid "Save as Preset"
 msgstr "Simpan sebagai Preset"
 
-#: src/ui/window.rs:357
+#: src/ui/window.rs:383
 msgid "Off: this is the original sound"
 msgstr "Mati: ini suara asli"
 
-#: src/ui/window.rs:358
+#: src/ui/window.rs:384
 msgid "Changes apply when the laptop speaker is back"
 msgstr "Perubahan terdengar saat speaker laptop dipakai lagi"
 
-#: src/ui/window.rs:359
+#: src/ui/window.rs:385
 msgid "Your own sound, not saved as a preset yet"
 msgstr "Suara racikanmu, belum disimpan sebagai preset"
 
-#: src/ui/window.rs:360
+#: src/ui/window.rs:386
 msgid "Shaping the laptop speaker"
 msgstr "Sedang mengatur speaker laptop"
 
-#: src/ui/window.rs:368
-msgid ""
-"This computer does not have the speaker Boomlet is made for, so nothing is "
-"changed."
-msgstr ""
-"Komputer ini tidak punya speaker yang didukung Boomlet, jadi tidak ada yang "
-"diubah."
-
-#: src/ui/window.rs:370
+#: src/ui/window.rs:396
 msgid "Start Effect"
 msgstr "Jalankan Efek"
 
-#: src/ui/window.rs:370
+#: src/ui/window.rs:396
 msgid "The effect is not running."
 msgstr "Efeknya belum berjalan."
 
-#: src/ui/window.rs:372
+#: src/ui/window.rs:398
 #, rust-format
-msgid ""
-"Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
-msgstr ""
-"Suara keluar di {}. Boomlet hanya mengatur speaker laptop, jadi sedang "
-"dijeda."
+msgid "Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused."
+msgstr "Suara keluar di {}. Boomlet hanya mengatur speaker laptop, jadi sedang dijeda."
 
-#: src/ui/window.rs:520
+#: src/ui/window.rs:427
+msgid "PipeWire is not running, so nothing can be heard or changed."
+msgstr "PipeWire tidak berjalan, jadi tidak ada yang bisa didengar atau diubah."
+
+#: src/ui/window.rs:576
 #, rust-format
 msgid "Delete {}"
 msgstr "Hapus {}"
 
-#: src/ui/window.rs:546
+#: src/ui/window.rs:602
 msgid "Change the sound, then choose Save as Preset to keep it here."
-msgstr ""
-"Ubah suaranya, lalu pilih Simpan sebagai Preset untuk menyimpannya di sini."
+msgstr "Ubah suaranya, lalu pilih Simpan sebagai Preset untuk menyimpannya di sini."
 
-#: src/ui/window.rs:571
+#: src/ui/window.rs:627
 msgid "Name"
 msgstr "Nama"
 
-#: src/ui/window.rs:580
+#: src/ui/window.rs:636
 msgid "Cancel"
 msgstr "Batal"
 
-#: src/ui/window.rs:580 src/ui/window.rs:585
+#: src/ui/window.rs:636 src/ui/window.rs:641
 msgid "Save"
 msgstr "Simpan"
 
-#: src/ui/window.rs:585
+#: src/ui/window.rs:641
 msgid "Replace"
 msgstr "Ganti"
 
-#: src/ui/window.rs:587
+#: src/ui/window.rs:643
 msgid "That name belongs to a built-in preset."
 msgstr "Nama itu dipakai preset bawaan."
 
-#: src/ui/window.rs:588
+#: src/ui/window.rs:644
 msgid "A preset with this name exists and will be replaced."
 msgstr "Preset dengan nama ini sudah ada dan akan diganti."
 
-#: src/ui/window.rs:590
+#: src/ui/window.rs:646
 #, rust-format
 msgid "Saved {}"
 msgstr "{} tersimpan"
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:702
 #, rust-format
 msgid "Deleted {}"
 msgstr "{} dihapus"
 
-#: src/ui/window.rs:646
+#: src/ui/window.rs:703
 msgid "Undo"
 msgstr "Urungkan"
 
-#: src/ui/window.rs:647
+#: src/ui/window.rs:704
 #, rust-format
 msgid "Restored {}"
 msgstr "{} dikembalikan"
 
-#: src/ui/window.rs:666
+#: src/ui/window.rs:726
 msgid "Speaker tuning for the MSI Prestige 16 AI+"
 msgstr "Penyetel speaker untuk MSI Prestige 16 AI+"

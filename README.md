@@ -9,7 +9,7 @@
 
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters, and leaves headphones and other outputs alone. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.1.0, before the first release.** Every feature below is built and tested automatically. It is made for one laptop on purpose: on any other computer it says so and changes nothing.
+> **Status: 0.1.1, before the first release.** Every feature below is built and tested automatically. It is made for one laptop on purpose: on any other computer it says so and changes nothing.
 
 <p align="center">
   <picture>
@@ -51,7 +51,7 @@ You need Kali Rolling or Debian testing, with PipeWire and WirePlumber (both are
 Download the `.deb` from the [releases](https://github.com/SaladinSetyo/boomlet/releases), or build it as described [below](#build-and-test), then:
 
 ```bash
-sudo apt install ./boomlet_0.1.0_amd64.deb
+sudo apt install ./boomlet_*_amd64.deb
 ```
 
 Open **Boomlet** from the app grid. The first time, press **Start Effect**.

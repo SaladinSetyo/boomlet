@@ -32,6 +32,7 @@ pub struct Window {
     switch: gtk::Switch,
     scenes: adw::ToggleGroup,
     presets_button: gtk::MenuButton,
+    presets_name: gtk::Label,
     eq: EqView,
     levels: [(gtk::Scale, gtk::Label); 3],
     note: gtk::Label,
@@ -53,6 +54,11 @@ pub struct Window {
 
 fn label(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes([class]).build()
+}
+
+/// Names of presets and outputs are shown as they are; an & in one is not markup.
+fn toast(text: &str) -> adw::Toast {
+    adw::Toast::builder().title(text).use_markup(false).build()
 }
 
 fn column(spacing: i32) -> gtk::Box {
@@ -116,8 +122,14 @@ impl Window {
             let toggle = adw::Toggle::builder().name(scene.name()).child(&text).build();
             scenes.add(toggle);
         }
-        let presets_button = gtk::MenuButton::builder()
+        let presets_name = gtk::Label::builder()
             .label(gettext("My Presets"))
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(16)
+            .build();
+        let presets_button = gtk::MenuButton::builder()
+            .child(&presets_name)
+            .always_show_arrow(true)
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
@@ -180,7 +192,7 @@ impl Window {
         content.set_margin_top(10);
         content.set_margin_bottom(20);
 
-        let banner = adw::Banner::new("");
+        let banner = adw::Banner::builder().use_markup(false).build();
         let view = adw::ToolbarView::builder().content(&content).build();
         view.add_top_bar(&header);
         view.add_top_bar(&banner);
@@ -217,6 +229,7 @@ impl Window {
             switch,
             scenes,
             presets_button,
+            presets_name,
             eq,
             levels,
             note,
@@ -326,6 +339,10 @@ impl Window {
 
     /// A change by hand: shown, heard and saved.
     fn change(&self, next: Settings) {
+        // Keys reach this even while the controls are greyed out.
+        if self.status.borrow().as_ref().is_some_and(|s| !s.has_speaker) {
+            return;
+        }
         self.settings.set(next);
         self.changed_at.set(Some(Instant::now()));
         self.show_settings();
@@ -350,7 +367,8 @@ impl Window {
             (Some(name), None) => name.clone(),
             _ => gettext("My Presets"),
         };
-        self.presets_button.set_label(&label);
+        self.presets_name.set_label(&label);
+        self.presets_button.update_property(&[gtk::accessible::Property::Label(&label)]);
         self.window.action_set_enabled("win.save-preset", name.is_none());
         self.showing.set(false);
         drop(own);
@@ -405,6 +423,15 @@ impl Window {
         self.show_note();
     }
 
+    fn show_lost(&self) {
+        self.banner.set_title(&gettext("PipeWire is not running, so nothing can be heard or changed."));
+        self.banner.set_button_label(None);
+        self.banner.set_revealed(true);
+        self.switch.set_sensitive(false);
+        self.panels.iter().for_each(|panel| panel.add_css_class("waiting"));
+        self.note.set_label("");
+    }
+
     fn listen(self: &Rc<Self>, inbox: async_channel::Receiver<Event>) {
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = this)]
@@ -414,9 +441,10 @@ impl Window {
                     match event {
                         Event::Status(status) => this.show_status(status),
                         Event::Switched => this.switching.set(this.switching.get().saturating_sub(1)),
+                        Event::Lost => this.show_lost(),
                         Event::Failed(error) => {
                             this.banner.set_sensitive(true);
-                            this.toasts.add_toast(adw::Toast::new(&explain(&error)));
+                            this.toasts.add_toast(toast(&explain(&error)));
                         }
                     }
                 }
@@ -596,7 +624,7 @@ impl Window {
     }
 
     fn ask_preset_name(self: &Rc<Self>) {
-        let entry = adw::EntryRow::builder().title(gettext("Name")).activates_default(true).build();
+        let entry = adw::EntryRow::builder().title(gettext("Name")).activates_default(true).max_length(60).build();
         let group = adw::PreferencesGroup::new();
         group.add(&entry);
         let dialog = adw::AlertDialog::builder()
@@ -656,11 +684,11 @@ impl Window {
 
     /// Writes the list of presets and says what happened.
     fn keep_presets(&self, done: &str) {
-        let toast = match store::save_presets(&self.own.borrow()) {
+        let said = match store::save_presets(&self.own.borrow()) {
             Ok(()) => done.to_owned(),
             Err(error) => explain(&error),
         };
-        self.toasts.add_toast(adw::Toast::new(&toast));
+        self.toasts.add_toast(toast(&said));
         self.show_settings();
     }
 
@@ -668,21 +696,25 @@ impl Window {
         let Some(index) = self.own.borrow().iter().position(|p| p.name == name) else { return };
         let gone = self.own.borrow_mut().remove(index);
         if let Err(error) = store::save_presets(&self.own.borrow()) {
-            self.toasts.add_toast(adw::Toast::new(&explain(&error)));
+            self.toasts.add_toast(toast(&explain(&error)));
         }
         self.show_settings();
-        let toast = adw::Toast::builder().title(fill("Deleted {}", name)).button_label(gettext("Undo")).build();
+        let deleted = toast(&fill("Deleted {}", name));
+        deleted.set_button_label(Some(&gettext("Undo")));
         let restored = fill("Restored {}", name);
-        toast.connect_button_clicked(glib::clone!(
+        deleted.connect_button_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| {
+                if this.own.borrow().iter().any(|p| p.name == gone.name) {
+                    return; // The name has been used again since.
+                }
                 let at = index.min(this.own.borrow().len());
                 this.own.borrow_mut().insert(at, gone.clone());
                 this.keep_presets(&restored);
             }
         ));
-        self.toasts.add_toast(toast);
+        self.toasts.add_toast(deleted);
     }
 
     fn show_about(self: &Rc<Self>) {
