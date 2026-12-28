@@ -63,10 +63,17 @@ def baseline():
     """Music sounds as it did when it was approved: the table in docs/sound-engine.md, within 0.5 dB."""
     want = {"pelan": (-20.2, -0.4), "normal": (-13.7, -0.3), "sangat padat": (-10.6, -0.3)}
     sh(BOOMLET, "reset")
-    src, rec = os.path.join(TMP, "keras.wav"), Recorder(SPEAKER, "rec_baseline")
+    src = os.path.join(TMP, "keras.wav")
     sh(sys.executable, "-I", KERAS, "buat", src)
+    rec = Recorder(SPEAKER, "rec_baseline")
+    time.sleep(float(os.environ.get("SLOW", 0)))             # a slow computer, to test this test
     sh("pw-play", src)
-    rec.stop()
+    y = rec.stop()
+    # keras.py finds the song only when it starts within three seconds of the recording, and a slow computer takes
+    # longer. So the recording is cut to start one and a half seconds before the first sound.
+    lead, first = SR * 3 // 2, int(np.flatnonzero(abs(y[:, 0]) > 1e-3)[0])
+    y = np.concatenate([np.zeros((max(0, lead - first), 2)), y[max(0, first - lead):]])
+    wavfile.write(rec.path, SR, y.astype("f4"))
     for line in sh(sys.executable, "-I", KERAS, "ukur", src, rec.path).splitlines():
         name = line[:13].strip()
         out = line.split("keluar rms")[1].split()
