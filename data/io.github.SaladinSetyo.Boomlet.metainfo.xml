@@ -31,6 +31,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.1" date="2026-12-31">
+      <description>
+        <p>The first published release, with updates through apt.</p>
+        <p>New since 0.1, a sound for everything you connect:</p>
+        <ul>
+          <li>Headphones, Bluetooth speakers and other outputs each keep settings of their own, and the window follows what plays</li>
+          <li>Space takes the sound out of your head on headphones, and makes it wider on speakers</li>
+          <li>Click the name of the output to change the volume, play on something else or pick another Bluetooth codec</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-31">
       <description>
         <p>Volume, output and Bluetooth codec, one click away.</p>

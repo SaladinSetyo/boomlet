@@ -9,7 +9,7 @@
 
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.3.0, before the first release.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
+> **Status: 0.3.1.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>
@@ -53,15 +53,25 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 
 You need Kali Rolling or Debian testing, with PipeWire and WirePlumber (both are the default on GNOME).
 
-Download the `.deb` from the [releases](https://github.com/SaladinSetyo/boomlet/releases), or build it as described [below](#build-and-test), then:
+Add Boomlet's own package repository once, and it stays up to date with the rest of the system:
 
 ```bash
-sudo apt install ./boomlet_*_amd64.deb
+sudo curl -fsSLo /usr/share/keyrings/boomlet.gpg https://saladinsetyo.github.io/boomlet/boomlet.gpg
 ```
+
+```bash
+sudo curl -fsSLo /etc/apt/sources.list.d/boomlet.sources https://saladinsetyo.github.io/boomlet/boomlet.sources
+```
+
+```bash
+sudo apt update && sudo apt install boomlet
+```
+
+Or download the `.deb` from the [releases](https://github.com/SaladinSetyo/boomlet/releases), or build it as described [below](#build-and-test), and install it with `sudo apt install ./boomlet_*_amd64.deb`.
 
 Open **Boomlet** from the app grid. The first time, press **Start Effect**. When you connect headphones or a speaker, press **Set Up** once; sound pauses for about a second.
 
-Updates through `apt` come from the project's own signed repository once it is switched on; see [docs/releasing.md](docs/releasing.md).
+How the repository is built and signed is in [docs/releasing.md](docs/releasing.md).
 
 ## Use
 
@@ -84,6 +94,12 @@ Everything is about the output that plays now. `boomlet --help` lists all comman
 
 ```bash
 sudo apt remove boomlet
+```
+
+To unsubscribe from updates as well:
+
+```bash
+sudo rm /etc/apt/sources.list.d/boomlet.sources /usr/share/keyrings/boomlet.gpg
 ```
 
 The effects themselves are files in your home folder, which packages may not touch. To remove them too, and your presets:

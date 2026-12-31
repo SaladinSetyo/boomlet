@@ -56,8 +56,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           tools/release-notes.sh "$version" > notes.md
-          pre=""; case "$version" in 0.*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" $pre --title "Boomlet $version" --notes-file notes.md out/*
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Boomlet $version" --notes-file notes.md out/*
 
   apt:
     name: APT repository on GitHub Pages

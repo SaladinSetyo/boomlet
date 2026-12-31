@@ -11,19 +11,24 @@ GitHub Actions then runs everything CI runs, and publishes a GitHub Release with
 
 With a signing key, each release also updates an APT repository on GitHub Pages, and `sudo apt upgrade` installs new versions. This is set up once:
 
-1. Create a key that is used for nothing else, without a passphrase, and note its fingerprint:
+1. Create a key that is used for nothing else, without a passphrase:
 
    ```bash
-   gpg --quick-gen-key "Boomlet releases" ed25519 sign never
+   gpg --batch --passphrase '' --quick-gen-key "Boomlet releases" ed25519 sign never
    ```
 
-2. Export it, and keep a copy somewhere safe and offline. Whoever has it can sign updates; if it is lost, everyone has to install a new key.
+2. Give it to GitHub Actions as the secret `RELEASE_SIGNING_KEY`. It goes straight there, without a file in between:
+
+   ```bash
+   gpg --armor --export-secret-keys "Boomlet releases" | gh secret set RELEASE_SIGNING_KEY -R SaladinSetyo/boomlet
+   ```
+
+3. Keep a copy somewhere safe and offline. Whoever has it can sign updates; if it is lost, everyone has to install a new key.
 
    ```bash
    gpg --armor --export-secret-keys "Boomlet releases" > boomlet-signing-key.asc
    ```
 
-3. On GitHub, add its contents as the Actions secret `RELEASE_SIGNING_KEY`, then delete the file.
 4. In the repository's settings, under **Pages**, choose **GitHub Actions** as the source. On GitHub's free plan the repository has to be public. Under **Environments**, `github-pages` has to allow tags that start with `v`.
 
 After the next release, a computer is subscribed with:
