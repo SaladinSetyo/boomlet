@@ -36,22 +36,35 @@ cat > "$dir/bin/systemctl" <<'SH'
 #!/bin/bash
 [ "$*" = "--user restart filter-chain.service" ] || exit 0
 [ -f "$BOOMLET_SANDBOX/effect.pid" ] && kill "$(cat "$BOOMLET_SANDBOX/effect.pid")" 2>/dev/null
-pipewire -c filter-chain.conf >> "$BOOMLET_SANDBOX/effect.log" 2>&1 & echo $! | tee "$BOOMLET_SANDBOX/effect.pid" >> "$BOOMLET_SANDBOX/restarted.pids"
+pipewire -c filter-chain.conf >> "$BOOMLET_SANDBOX/effect.log" 2>&1 & echo $! > "$BOOMLET_SANDBOX/effect.pid"
 SH
 chmod +x "$dir/bin/systemctl"
 export PATH=$dir/bin:$PATH
 
 pids=()
-cleanup() {
-    # Every service that was started again, also one from a test that was cut off. Only what carries this folder is ours.
-    for pid in $(cat "$dir/restarted.pids" 2>/dev/null); do
-        grep -qsz "^BOOMLET_SANDBOX=$dir$" "/proc/$pid/environ" && pids+=("$pid")
+# Everything started in here carries the name of this folder, whatever it is called and whoever started it: also players
+# with a session of their own, and services that were started again. Nothing else does.
+ours() {
+    local file
+    for file in /proc/[0-9]*/environ; do
+        grep -qsz "^BOOMLET_SANDBOX=$dir$" "$file" && { file=${file#/proc/}; echo "${file%/environ}"; }
     done
+    true
+}
+cleanup() {
+    local left
     kill "${pids[@]}" 2>/dev/null || true
-    wait "${pids[@]}" 2>/dev/null || true
-    # A service that was started again is not a child of this shell, so it cannot be waited for. One that still writes
-    # would leave the folder behind.
-    for _ in $(seq 60); do kill -0 "${pids[@]}" 2>/dev/null || break; sleep 0.05; done
+    # Twice nothing: something may start another program just while it is being looked for.
+    for _ in $(seq 60); do
+        left=$(ours)
+        [ -z "$left" ] && { sleep 0.05; left=$(ours); }
+        [ -z "$left" ] && break
+        # shellcheck disable=SC2086
+        kill $left 2>/dev/null || true
+        sleep 0.05
+    done
+    # shellcheck disable=SC2086
+    [ -z "$left" ] || kill -9 $left 2>/dev/null || true
     [ -n "${BOOMLET_KEEP:-}" ] && echo "kept $dir" || rm -rf "$dir"
 }
 trap cleanup EXIT

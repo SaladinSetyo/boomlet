@@ -295,7 +295,7 @@ def moving():
     subprocess.run([sys.executable, "-I", KERAS, "buat", os.path.join(TMP, "song.wav")], check=True)
     sh(BOOMLET, "preset", "film")
     laptop = open(EFFECT).read()
-    player = subprocess.Popen(["sh", "-c", 'while :; do pw-play "$0"; done', os.path.join(TMP, "song.wav")], start_new_session=True)
+    player = subprocess.Popen(["sh", "-c", 'while [ -f "$0" ]; do pw-play "$0"; done', os.path.join(TMP, "song.wav")], start_new_session=True)
 
     def shaped_by():
         """Which effect the song goes through, read from the links."""

@@ -48,7 +48,7 @@ def wave_moves():
 
 def play():
     """The test song, over and over, until it is stopped."""
-    return subprocess.Popen(["sh", "-c", 'while :; do pw-play "$0"; done', BOX + "/loop.wav"], start_new_session=True)
+    return subprocess.Popen(["sh", "-c", 'while [ -f "$0" ]; do pw-play "$0"; done', BOX + "/loop.wav"], start_new_session=True)
 
 
 def silence(song):
