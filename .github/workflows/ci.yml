@@ -42,7 +42,7 @@ jobs:
             apt-get build-dep -y -q ./ && break
             [ $try = 3 ] && exit 1; echo "apt failed, try $try of 3"; sleep 20; apt-get update -q
           done
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: target
           key: cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
