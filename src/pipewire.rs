@@ -345,7 +345,8 @@ pub fn set_codec(device: &Device, name: &str) -> Result<(), Error> {
         let profile = format!("{{ index: {}, save: true }}", codec.profile);
         run("pw-cli", &["s", &card["id"].to_string(), "Profile", &profile]).map(|_| ())
     })?;
-    for _ in 0..30 {
+    // Real headphones take five to seven seconds.
+    for _ in 0..60 {
         thread::sleep(Duration::from_millis(200));
         let is_back = |status: Status| {
             let here = status.output.is_some_and(|output| output.sink == device.sink);

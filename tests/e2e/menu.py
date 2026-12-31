@@ -57,6 +57,11 @@ def main():
 
     check(run("codec").stdout == "  AAC\n* SBC-XQ\n  SBC\n", "the command lists the same codecs")
     check(run("codec", "aac").returncode == 0 and "* AAC" in run("codec").stdout, "and changes them")
+    closed, end = os.pipe()
+    os.close(closed)
+    said = subprocess.run([BOOMLET, "codec"], stdout=end, stderr=subprocess.PIPE, text=True)
+    os.close(end)
+    check((said.returncode, said.stderr) == (0, ""), "it does not mind when nobody reads the list to the end, as with head")
     check(run("volume", "55").returncode == 0 and run("volume").stdout == "55%\n" and outputs.volume(outputs.PODS)[0] == 55, "the command sets the volume")
     check([run("volume", w).returncode for w in ("101", "-1", "x")] == [2, 2, 2] and run("output", "radio").returncode == 2, "and refuses what makes no sense")
     check(run("output", "laptop").returncode == 0 and until(lambda: outputs.default() == outputs.SPEAKER), "and goes back to the laptop")

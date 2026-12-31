@@ -47,7 +47,7 @@ flowchart LR
 
 **The menu holds what is needed while listening.** Volume and mute, the outputs, and the codecs of a Bluetooth device: what one would otherwise open pavucontrol for. It is not a second set of settings. `wpctl` and the profile of the device are changed, exactly as the system settings do, and PipeWire remembers them. Microphones, the volume of single apps and card profiles stay where they are, in the system settings.
 
-An output with a plug is listed only while the card says something is in it. A codec is a profile of the Bluetooth device; the list shows what this PipeWire was built with and the device agrees to, so AAC is missing on Debian and Kali, whose packages leave it out. The output goes away for a second while the codec changes. The worker waits for it, so the window does not jump to the laptop and back.
+An output with a plug is listed only while the card says something is in it. A codec is a profile of the Bluetooth device; the list shows what this PipeWire was built with and the device agrees to, so AAC is missing on Debian and Kali, whose packages leave it out. The output goes away for a few seconds while the codec changes. The worker waits for it, so the window does not jump to the laptop and back.
 
 **A new output is left alone.** Until it is set up it plays untouched, and once it is, it starts flat. Good headphones do not need what a small speaker needs, and nobody asked for it.
 

@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `boomlet status | head -1` ended with an error message.
+- Bluetooth headphones get twelve seconds to come back with another codec before Boomlet says that they did not.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

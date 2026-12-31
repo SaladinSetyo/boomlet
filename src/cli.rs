@@ -6,8 +6,16 @@ use boomlet::pipewire::{self, Error, Status};
 use boomlet::preset::{self, BuiltIn};
 use boomlet::settings::{tidy_gain, Settings, BANDS, GAIN_LIMIT, LEVEL_MAX};
 use boomlet::store;
+use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
+
+/// Like `println!`, but content when nobody listens any more, as in `boomlet status | head -1`.
+macro_rules! say {
+    ($($text:tt)*) => {{
+        let _ = writeln!(std::io::stdout(), $($text)*);
+    }};
+}
 
 fn usage() -> String {
     gettext(
@@ -103,11 +111,11 @@ fn show(device: &Device, settings: &Settings, status: &Status) {
     if !device.is_laptop() {
         line += &format!("  space {}", settings.space);
     }
-    println!("{line} | eq {eq}");
+    say!("{line} | eq {eq}");
     if settings.eq && settings.gains != Settings::start(settings.kind).gains {
         let names = ["60", "150", "400", "1k", "2.4k", "15k"];
         let list: Vec<String> = names.iter().zip(settings.gains).map(|(n, g)| format!("{n} Hz {g:+.1}")).collect();
-        println!("         {}", list.join("  "));
+        say!("         {}", list.join("  "));
     }
 }
 
@@ -117,7 +125,7 @@ fn list_presets(now: &Settings) {
     let saved = preset::usable(&own, now.kind).map(|p| p.name.clone());
     let names = BuiltIn::ALL.iter().map(|p| p.name().to_owned()).chain(saved);
     for name in names {
-        println!("{} {name}", if Some(&name) == active.as_ref() { "*" } else { " " });
+        say!("{} {name}", if Some(&name) == active.as_ref() { "*" } else { " " });
     }
 }
 
@@ -138,7 +146,7 @@ fn pick<'a>(text: &str, names: &'a [String]) -> Option<&'a String> {
 /// Shows a list with a star at what is in use.
 fn list(names: &[String], active: Option<&String>) {
     for name in names {
-        println!("{} {name}", if Some(name) == active { "*" } else { " " });
+        say!("{} {name}", if Some(name) == active { "*" } else { " " });
     }
 }
 
@@ -167,7 +175,7 @@ fn work_on_output(words: &[&str], status: &Status) -> Option<Result<ExitCode, Er
         ["volume" | "codec", ..] if output.is_none() => Err(Error::NoOutput),
         ["volume"] => {
             let muted = if status.volume.muted { format!(" ({})", gettext("muted")) } else { String::new() };
-            println!("{}%{muted}", status.volume.percent);
+            say!("{}%{muted}", status.volume.percent);
             Ok(ExitCode::SUCCESS)
         }
         ["volume", word @ ("mute" | "unmute")] => done(pipewire::set_muted(output?, word == "mute")),
@@ -264,8 +272,8 @@ fn work(words: &[&str]) -> Result<ExitCode, Error> {
 pub fn run(words: &[String]) -> ExitCode {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words[..] {
-        ["-h" | "--help" | "help"] => println!("{}", usage()),
-        ["-V" | "--version"] => println!("boomlet {}", env!("CARGO_PKG_VERSION")),
+        ["-h" | "--help" | "help"] => say!("{}", usage()),
+        ["-V" | "--version"] => say!("boomlet {}", env!("CARGO_PKG_VERSION")),
         _ => {
             return work(&words).unwrap_or_else(|error| {
                 eprintln!("boomlet: {}", explain(&error));
