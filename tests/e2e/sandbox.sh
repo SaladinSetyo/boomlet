@@ -36,19 +36,27 @@ cat > "$dir/bin/systemctl" <<'SH'
 #!/bin/bash
 [ "$*" = "--user restart filter-chain.service" ] || exit 0
 [ -f "$BOOMLET_SANDBOX/effect.pid" ] && kill "$(cat "$BOOMLET_SANDBOX/effect.pid")" 2>/dev/null
-pipewire -c filter-chain.conf >> "$BOOMLET_SANDBOX/effect.log" 2>&1 & echo $! > "$BOOMLET_SANDBOX/effect.pid"
+pipewire -c filter-chain.conf >> "$BOOMLET_SANDBOX/effect.log" 2>&1 & echo $! | tee "$BOOMLET_SANDBOX/effect.pid" >> "$BOOMLET_SANDBOX/restarted.pids"
 SH
 chmod +x "$dir/bin/systemctl"
 export PATH=$dir/bin:$PATH
 
 pids=()
 cleanup() {
-    [ -f "$dir/effect.pid" ] && pids+=("$(cat "$dir/effect.pid")")
+    # Every service that was started again, also one from a test that was cut off. Only what carries this folder is ours.
+    for pid in $(cat "$dir/restarted.pids" 2>/dev/null); do
+        grep -qsz "^BOOMLET_SANDBOX=$dir$" "/proc/$pid/environ" && pids+=("$pid")
+    done
     kill "${pids[@]}" 2>/dev/null || true
     wait "${pids[@]}" 2>/dev/null || true
+    # A service that was started again is not a child of this shell, so it cannot be waited for. One that still writes
+    # would leave the folder behind.
+    for _ in $(seq 60); do kill -0 "${pids[@]}" 2>/dev/null || break; sleep 0.05; done
     [ -n "${BOOMLET_KEEP:-}" ] && echo "kept $dir" || rm -rf "$dir"
 }
 trap cleanup EXIT
+# A test that is cut off cleans up too.
+trap 'exit 143' TERM INT HUP
 start() { "$@" >>"$dir/$(basename "$1").log" 2>&1 & pids+=($!); echo $! > "$dir/$(basename "$1").pid"; }
 start dbus-daemon --session --nofork --address="unix:path=$XDG_RUNTIME_DIR/bus"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
