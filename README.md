@@ -13,7 +13,7 @@
 
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.3.1.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
+> **Status: 0.3.2.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>

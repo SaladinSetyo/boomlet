@@ -43,10 +43,10 @@ Bass 4 leaves the low range as it is. That is why Flat uses 4 and not 0.
 |---|---|---|---|---|---|---|---|---|---|
 | Music | 6.7 | 9.72 | 5.67 | -1.25 | 4.55 | 6.89 | 7 | 4 | 5 |
 | Film | 11 | 11 | 4 | -0.5 | 6 | 7 | 9 | 6 | 7 |
-| Podcast | 0 | 6 | 3.5 | -0.5 | 4.5 | 3 | 1 | 3 | 4 |
+| Podcast | 3 | 9 | 4.5 | 0 | 5 | 4 | 2 | 4 | 5 |
 | Flat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
 
-Music is approved by ear and does not change without a new listening test. Film was chosen by ear from three versions, with a film playing. Podcast is a starting point, balanced on test signals. On speech, Music and Film are within 1 dB of each other in loudness.
+Music is approved by ear and does not change without a new listening test. Film and Podcast were each chosen by ear from three versions, with a film and a podcast playing. On speech all three are within 1.1 dB of each other in loudness.
 
 ## Changing without a click
 

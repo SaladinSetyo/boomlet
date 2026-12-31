@@ -37,7 +37,7 @@ impl BuiltIn {
         let (gains, kick, treble, bass) = match self {
             Self::Music => (MUSIC_GAINS, 7, 4, 5),
             Self::Film => ([11.0, 11.0, 4.0, -0.5, 6.0, 7.0], 9, 6, 7),
-            Self::Podcast => ([0.0, 6.0, 3.5, -0.5, 4.5, 3.0], 1, 3, 4),
+            Self::Podcast => ([3.0, 9.0, 4.5, 0.0, 5.0, 4.0], 2, 4, 5),
             // Bass 4 is the level that leaves the low band as it is; 0 would take 4.8 dB away.
             Self::Flat => ([0.0; BAND_COUNT], 0, 0, 4),
         };

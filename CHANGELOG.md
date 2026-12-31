@@ -2,11 +2,11 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-31
 
 ### Changed
 
-- Film on the laptop's speaker is chosen by ear now: explosions have weight, and dialogue is clearer.
+- Film and Podcast on the laptop's speaker are chosen by ear now. In films explosions have weight and dialogue is clearer; in podcasts voices are warmer.
 
 ## [0.3.1] - 2026-12-31
 

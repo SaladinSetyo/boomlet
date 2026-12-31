@@ -31,6 +31,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.2" date="2026-12-31">
+      <description>
+        <p>Film and Podcast, chosen by ear.</p>
+        <ul>
+          <li>Film: explosions have weight, and dialogue is clearer</li>
+          <li>Podcast: voices are warmer and fuller</li>
+        </ul>
+        <p>Both are for the laptop's speaker. A sound you saved yourself stays as it is.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-31">
       <description>
         <p>The first published release, with updates through apt.</p>
