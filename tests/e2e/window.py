@@ -4,15 +4,16 @@ the settings file and PipeWire itself are asked whether it worked.
 
   window.py BOOMLET PICTURES [language]
 """
-import ctypes, json, os, re, subprocess, sys, time
+import ctypes, glob, json, os, re, subprocess, sys, time
 import gi
+import outputs
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 BOOMLET, PICTURES = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 CONFIG = os.environ["XDG_CONFIG_HOME"]
 EFFECT = CONFIG + "/pipewire/filter-chain.conf.d/speaker-nendang.conf"
 PRESETS = CONFIG + "/boomlet/presets.json"
-CARD = "alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__"
+CARD = outputs.CARD
 failures = []
 os.makedirs(PICTURES, exist_ok=True)
 
@@ -157,8 +158,8 @@ def written():
 
 
 # ----- the truth: the file and PipeWire -----
-def saved():
-    line = re.search(r"^# setelan: (.*)$", open(EFFECT).read(), re.M)
+def saved(path=EFFECT):
+    line = re.search(r"^# setelan: (.*)$", open(path).read(), re.M)
     return json.loads(line.group(1))
 
 
@@ -185,9 +186,69 @@ def heard(band):
 
 
 def output(name):
-    dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True).stdout)
-    node = next(o["id"] for o in dump if ((o.get("info") or {}).get("props") or {}).get("node.name") == f"{CARD}{name}__sink")
-    subprocess.run(["wpctl", "set-default", str(node)], check=True)
+    outputs.choose(f"{CARD}{name}__sink")
+
+
+def files():
+    """The files of outputs other than the laptop's speaker."""
+    return sorted(glob.glob(os.path.dirname(EFFECT) + "/boomlet_*.conf"))
+
+
+def other_outputs():
+    """Headphones and Bluetooth: each with a sound of its own, and none of it reaches the laptop's."""
+    laptop, own = open(EFFECT).read(), open(PRESETS).read()
+    output("Headphones")
+    check(until(lambda: any(t.startswith("Boomlet does not shape Headphones yet") for t in texts()), 6), "new headphones: it offers to set them up")
+    time.sleep(0.5)
+    picture("7-headphones")
+    key("Control", "r")
+    time.sleep(0.6)
+    check(not files() and open(EFFECT).read() == laptop, "and until then nothing is written")
+    press("Set Up")
+    check(until(lambda: "Headphones plays as it is" in texts(), 8), "set up: they start flat")
+    phones = files()[0]
+    press("Film")
+    check(until(lambda: saved(phones)["space"] == 6 and round(outputs.effect_of("Headphones")["cross:Add"], 3) == 0.27), "Film: its space is saved, and playing in PipeWire")
+    focus("Space")
+    for _ in range(4):
+        key("Right")
+    check(until(lambda: saved(phones)["space"] == 10 and round(outputs.effect_of("Headphones")["cross:Add"], 3) == 0.45), "Space from 6 to 10: saved and heard")
+    press("Save as Preset")
+    until(lambda: find("Cancel"))
+    write("Late Night")                                      # the laptop has one of this name, which stays what it is
+    time.sleep(0.3)
+    key("Return")
+    check(until(lambda: [p["settings"].get("space") for p in json.load(open(PRESETS))["presets"]] == [None, 10]), "a preset made here has a place of its own")
+    time.sleep(0.5)
+    press("Output: Headphones")
+    time.sleep(0.4)
+    picture("17-output")
+    press("Speakers")
+    check(until(lambda: saved(phones)["kind"] == "speakers" and round(outputs.effect_of("Headphones")["wide:Add"], 3) == 0.5), "told that these are speakers, it widens the sound instead")
+    key("Escape")
+    time.sleep(0.4)
+
+    outputs.connect(outputs.PODS, "AirPods Pro")
+    check(until(lambda: any(t.startswith("Boomlet does not shape AirPods Pro yet") for t in texts()), 6), "AirPods connected: the window turns to them")
+    press("Set Up")
+    check(until(lambda: "AirPods Pro plays as it is" in texts(), 8) and len(files()) == 2, "set up: they have a file of their own")
+    outputs.disconnect(outputs.PODS)
+    output("Headphones")
+    check(until(lambda: find("Output: Headphones") and Atspi.Value.get_current_value(find("Space", "slider")) == 10, 6), "AirPods gone: the headphones have the sound they were left with")
+    press("Output: Headphones")
+    time.sleep(0.4)
+    press("Stop Shaping…")
+    until(lambda: find("Cancel"))
+    time.sleep(0.4)
+    press("Stop Shaping")
+    check(until(lambda: phones not in files() and find("Set Up"), 8), "Stop Shaping takes their file away")
+
+    output("Speaker")
+    check(until(lambda: find("Output: Laptop Speaker") and not find("Space", "slider"), 6), "back on the speaker the window is the laptop's again")
+    check(open(EFFECT).read() == laptop, "and its sound is untouched")
+    presets = json.load(open(PRESETS))["presets"]
+    check(presets[0] == json.loads(own)["presets"][0] and saved() == {**saved(), **{k: v for k, v in presets[0]["settings"].items() if k != "bands"}}, "so is its preset")
+    time.sleep(1.5)
 
 
 def main():
@@ -274,12 +335,7 @@ def main():
         lost += not until(lambda: effect()[1] == wanted, 1.2)
     check(lost == 0, f"8 clicks on the switch while the window looks at PipeWire: {lost} lost")
 
-    output("Headphones")
-    check(until(lambda: any(t.startswith("Sound goes to Headphones") for t in texts()), 6), "with headphones it says it is paused")
-    time.sleep(0.5)
-    picture("7-headphones")
-    output("Speaker")
-    check(until(lambda: not any(t.startswith("Sound goes to") for t in texts()), 6), "back on the speaker the message goes away")
+    other_outputs()
 
     press("Reset to Music")
     check(until(lambda: saved() == {"kick": 7, "treble": 4, "bass": 5, "eq": True}), "Reset to Music restores everything")

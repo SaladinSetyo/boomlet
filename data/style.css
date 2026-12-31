@@ -65,5 +65,6 @@ band.moving .ring { outline: 7px solid alpha(var(--accent-color), 0.24); }
 band:focus-visible .ring { outline: 2px solid var(--accent-color); outline-offset: 3px; }
 
 .level-value { font-weight: 700; color: var(--accent-color); font-feature-settings: "tnum"; }
+.device-menu { padding: 8px; }
 .preset-row { border-radius: 9px; }
 .preset-row.chosen label { color: var(--accent-color); }

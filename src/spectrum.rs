@@ -1,9 +1,9 @@
-//! The moving wave: how loud each frequency is in what the speaker plays.
+//! The moving wave: how loud each frequency is in what plays.
 //!
-//! It listens to the speaker output inside PipeWire, after the effect. It never opens a microphone, and nothing it
+//! It listens to the output inside PipeWire, after the effect. It never opens a microphone, and nothing it
 //! reads is kept.
 
-use crate::chain::SPEAKER;
+use crate::pipewire;
 use realfft::{num_complex::Complex, RealFftPlanner, RealToComplex};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -133,16 +133,23 @@ impl Tape {
 struct Shared {
     tape: Mutex<Tape>,
     child: Mutex<Option<Child>>,
+    /// PipeWire's name for the output to listen to.
+    sink: Mutex<String>,
     stop: AtomicBool,
 }
 
-/// Listens to the speaker output on its own thread until dropped. It costs next to nothing while nobody looks, so it
+/// Listens to an output on its own thread until dropped. It costs next to nothing while nobody looks, so it
 /// stays connected, and the wave is there the moment the window is.
 pub struct Meter(Arc<Shared>);
 
 impl Meter {
-    pub fn start() -> Self {
-        let shared = Arc::new(Shared { tape: Mutex::default(), child: Mutex::new(None), stop: AtomicBool::new(false) });
+    pub fn start(sink: &str) -> Self {
+        let shared = Arc::new(Shared {
+            tape: Mutex::default(),
+            child: Mutex::new(None),
+            sink: Mutex::new(sink.to_owned()),
+            stop: AtomicBool::new(false),
+        });
         let worker = shared.clone();
         thread::spawn(move || {
             while !worker.stop.load(Ordering::Relaxed) {
@@ -157,6 +164,13 @@ impl Meter {
             }
         });
         Self(shared)
+    }
+
+    /// Remembers another output, for when the meter has to start again. `connect` moves the one that runs.
+    pub fn follow(&self, sink: &str) {
+        if let Ok(mut name) = self.0.sink.lock() {
+            sink.clone_into(&mut name);
+        }
     }
 
     /// Whether there is sound right now, and not only silence.
@@ -286,7 +300,8 @@ fn listen(shared: &Shared) {
         *slot = Some(child);
     }
     for _ in 0..60 {
-        if shared.stop.load(Ordering::Relaxed) || connect() {
+        let sink = shared.sink.lock().map(|name| name.clone()).unwrap_or_default();
+        if shared.stop.load(Ordering::Relaxed) || connect(&sink, &[]) {
             break;
         }
         thread::sleep(Duration::from_millis(50));
@@ -321,16 +336,33 @@ pub fn meter_name() -> String {
     format!("boomlet_meter_{}", std::process::id())
 }
 
-/// Links the speaker's monitor to the meter. Returns whether both sides are linked now.
-pub fn connect() -> bool {
-    let link = |side: &str| {
-        let (from, to) = (format!("{SPEAKER}:monitor_{side}"), format!("{}:input_{side}", meter_name()));
-        let done = Command::new("pw-link").env("LC_ALL", "C").args(["-P", &from, &to]).output();
+/// Links what an output plays to the meter, and takes away the links in `stale`. Returns whether both sides are linked.
+pub fn connect(sink: &str, stale: &[u64]) -> bool {
+    let tool = |args: &[&str]| Command::new("pw-link").env("LC_ALL", "C").args(args).output();
+    for link in stale {
+        let _ = tool(&["-d", &link.to_string()]);
+    }
+    let Ok(list) = tool(&["-o"]) else { return false };
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    // Most outputs have a left and a right side. A headset in a call has one, which then is both.
+    let start = format!("{sink}:monitor_");
+    let mut sides = list.lines().map(str::trim).filter(|port| port.starts_with(&start));
+    let Some(left) = sides.next() else { return false };
+    let right = sides.next().unwrap_or(left);
+    let link = |from: &str, side: &str| {
+        let done = tool(&["-P", from, &format!("{}:input_{side}", meter_name())]);
         // A side that was linked before is refused, and is just as good.
         done.is_ok_and(|d| d.status.success() || String::from_utf8_lossy(&d.stderr).contains("File exists"))
     };
-    let (left, right) = (link("FL"), link("FR"));
+    let (left, right) = (link(left, "FL"), link(right, "FR"));
     left && right
+}
+
+/// Moves the running meter to the output that plays, if it is not there.
+pub fn mend(status: &pipewire::Status) {
+    if let Some(output) = status.output.as_ref().filter(|_| status.meter.cut_off || !status.meter.stale.is_empty()) {
+        connect(&output.sink, &status.meter.stale);
+    }
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-.TH BOOMLET 1 "December 2026" "Boomlet 0.1.4" "User Commands"
+.TH BOOMLET 1 "December 2026" "Boomlet 0.2.0" "User Commands"
 .SH NAME
 boomlet, speaker\-bass \- shape the sound of the laptop speaker
 .SH SYNOPSIS
@@ -6,7 +6,8 @@ boomlet, speaker\-bass \- shape the sound of the laptop speaker
 .RI [ command ]
 .SH DESCRIPTION
 Boomlet shapes everything the speaker of the MSI Prestige 16 AI+ plays, with PipeWire's own filters.
-Headphones and other outputs are left alone.
+Headphones and other outputs each get a sound of their own once they are set up.
+Every command is about the output that plays now.
 Without a command it opens the window.
 The window and the commands use the same settings; a change is heard at once and kept for the next login.
 .PP
@@ -26,6 +27,9 @@ List the presets, or switch to one: Music, Film, Podcast, Flat or one you saved.
 .BR kick ", " treble ", " bass " \fI0\-10\fR"
 How hard kicks hit, how clear the treble is, how full the bass is.
 .TP
+.BR space " \fI0\-10\fR"
+How far in front of you the sound is on headphones, or how wide it is on speakers. Not on the laptop speaker.
+.TP
 .BR band " \fIHZ DB\fR"
 Move one equalizer band: 60, 150, 400, 1000, 2400 or 15000 Hz, from \-12 to 12 dB.
 .TP
@@ -33,11 +37,20 @@ Move one equalizer band: 60, 150, 400, 1000, 2400 or 15000 Hz, from \-12 to 12 d
 Use the six equalizer bands, or leave them flat.
 .TP
 .B reset
-Go back to the Music preset.
+Go back to where this output started: Music on the laptop speaker, Flat elsewhere.
+.TP
+.B setup
+Start shaping a new output. Sound pauses for about a second.
+.TP
+.B remove
+Stop shaping this output and forget its settings. Not for the laptop speaker.
 .SH FILES
 .TP
 .I ~/.config/pipewire/filter\-chain.conf.d/speaker\-nendang.conf
-The effect and the current settings. Written by Boomlet; do not edit it.
+The effect of the laptop speaker and its current settings. Written by Boomlet; do not edit it.
+.TP
+.I ~/.config/pipewire/filter\-chain.conf.d/boomlet_*.conf
+The same for each other output.
 .TP
 .I ~/.config/boomlet/presets.json
 The presets you saved.

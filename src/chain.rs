@@ -6,7 +6,9 @@
 //! is not heard, and the sound then fades over to it. At rest one copy counts for 1 and the other for 0, which leaves
 //! every sample as it was. Change the sound only together with a listening test (see `docs/sound-engine.md`).
 
+use crate::device::Device;
 use crate::settings::{Path, Settings, Shape, BANDS};
+use serde_json::{json, Value};
 
 /// The laptop's speaker as PipeWire names it. The effect attaches to this output and to no other.
 pub const SPEAKER: &str = "alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__Speaker__sink";
@@ -109,6 +111,43 @@ impl Graph {
         self.chain(&[&abs, &lazy, &scaled, &inverse]);
         let sources: Vec<&str> = [quick.as_str(), inverse.as_str()].repeat(power);
         self.mul(&format!("{p}ratio"), &sources);
+    }
+}
+
+impl Graph {
+    /// A gain that moves smoothly to the value of its control, `name:Add`. It is a constant, made from a sound that is
+    /// turned down to nothing, behind a slow filter. A gain that jumps clicks; this one cannot.
+    fn glide(&mut self, name: &str) -> String {
+        let value = self.lin(name, 0.0, 0.0);
+        let smooth = self.bq(&format!("{name}~"), "lowpass", 30.0, 0.5, 0.0);
+        self.chain(&["srcL", &value, &smooth]);
+        smooth
+    }
+
+    /// Goes from one sound to another as `name:Add` goes from 0 to 1. Returns the gains of the two.
+    fn crossing(&mut self, name: &str) -> (String, String) {
+        let glide = self.glide(name);
+        let second = self.node(&format!("{name}2"), "clamp", &[("Min", 0.0), ("Max", 1.0)]);
+        let first = self.lin(&format!("{name}1"), -1.0, 1.0);
+        self.chain(&[&glide, &second, &first]);
+        (first, second)
+    }
+
+    /// One sound times its gain, plus another times its own.
+    fn blend(&mut self, name: &str, first: [&str; 2], second: [&str; 2]) -> String {
+        let a = self.mul(&format!("{name}a"), &first);
+        let b = self.mul(&format!("{name}b"), &second);
+        self.plus(name, &[&a, &b])
+    }
+
+    fn plus(&mut self, name: &str, sources: &[&str]) -> String {
+        let gains: Vec<String> = (1..=sources.len()).map(|i| format!("Gain {i}")).collect();
+        let all: Vec<(&str, f64)> = gains.iter().map(|gain| (gain.as_str(), 1.0)).collect();
+        self.node(name, "mixer", &all);
+        for (i, source) in sources.iter().enumerate() {
+            self.link(&format!("{source}:Out"), &format!("{name}:In {}", i + 1));
+        }
+        name.to_owned()
     }
 }
 
@@ -301,7 +340,245 @@ context.modules = [
     )
 }
 
+/// The file for an output other than the laptop's speaker.
+///
+/// It has the same equalizer and the same way to make kicks land, but none of what only a small speaker needs: nothing is
+/// cut below 65 Hz, no bass is replaced by harmonics, and held bass is not held back. What is new is space. On
+/// headphones a little of each side reaches the other ear, as it does in a room, with a few quiet reflections; what is in
+/// the middle keeps its tone. On speakers what differs between the sides is turned up, above the bass.
+///
+/// While nothing is turned up or down, the sound goes around all of it, limiter included.
+pub fn build_outside(settings: &Settings, device: &Device) -> String {
+    let equalizers = [settings.eq_controls(Path::A), settings.eq_controls(Path::B)].concat();
+    let controls = [equalizers, settings.level_controls(), settings.path_controls(Path::A)].concat();
+    let mut g = Graph { settings: controls, nodes: Vec::new(), links: Vec::new() };
+    let sides = ['L', 'R'];
+
+    g.note("0. Equalizer, bass and treble, twice, so they can change without a click");
+    for c in sides {
+        g.node(&format!("src{c}"), "copy", &[]);
+    }
+    let (first, second) = g.crossing("pick");
+    for c in sides {
+        let ends = [Path::A, Path::B].map(|path| {
+            let last = equalizer(&mut g, c, path, &format!("src{c}"));
+            let tag = path.tag();
+            let full = g.bq(&format!("full{c}{tag}"), "lowshelf", 130.0, BUTTERWORTH, 0.0);
+            let presence = g.bq(&format!("pres{c}{tag}"), "peaking", 3600.0, 0.9, 0.0);
+            let air = g.bq(&format!("air{c}{tag}"), "highshelf", 7000.0, BUTTERWORTH, 0.0);
+            g.chain(&[&last, &full, &presence, &air]);
+            air
+        });
+        let one = g.blend(&format!("tone{c}"), [&ends[0], &first], [&ends[1], &second]);
+        let late = g.node_with(&format!("dly{c}"), "delay", Some(DELAY), &[("Delay (s)", 0.010)]);
+        g.chain(&[&one, &late]);
+    }
+
+    g.note("1. Three ranges: below 200 Hz, the middle, above 2200 Hz");
+    for c in sides {
+        for (from, first, second, kind, hz) in [
+            (format!("dly{c}"), "loa", "lob", "lowpass", 200.0),
+            (format!("dly{c}"), "ha", "hb", "highpass", 200.0),
+            (format!("hb{c}"), "mia", "mib", "lowpass", 2200.0),
+            (format!("hb{c}"), "tra", "trb", "highpass", 2200.0),
+        ] {
+            let a = g.bq(&format!("{first}{c}"), kind, hz, BUTTERWORTH, 0.0);
+            let b = g.bq(&format!("{second}{c}"), kind, hz, BUTTERWORTH, 0.0);
+            g.chain(&[&from, &a, &b]);
+        }
+    }
+
+    g.note("2. Kick and treble: hits are found 10 ms before they are heard, and turned up");
+    let mono = g.mono("scmono", "toneL", "toneR");
+    for (p, name, kind, hz, fast, slow, scale, power, least) in [
+        ("k", "kick", "lowpass", 200.0, 28.0, 2.5, 1.2, 4, 0.7),
+        ("t", "snap", "highpass", 2200.0, 60.0, 4.0, 1.1, 2, 1.0),
+    ] {
+        let a = g.bq(&format!("{p}sc1"), kind, hz, BUTTERWORTH, 0.0);
+        let b = g.bq(&format!("{p}sc2"), kind, hz, BUTTERWORTH, 0.0);
+        g.chain(&[&mono, &a, &b]);
+        g.attack(p, &b, fast, slow, scale, power);
+        // gain = 1 + amount x (hit - 1)
+        let hit = g.node(&format!("{name}hit"), "clamp", &[("Min", least), ("Max", 1.6)]);
+        let over = g.lin(&format!("{name}over"), 1.0, -1.0);
+        g.chain(&[&format!("{p}ratio"), &hit, &over]);
+        let amount = g.glide(name);
+        let part = g.mul(&format!("{name}part"), &[&over, &amount]);
+        let gain = g.lin(&format!("{name}gain"), 1.0, 1.0);
+        g.chain(&[&part, &gain]);
+    }
+    for c in sides {
+        let low = g.mul(&format!("low{c}"), &[&format!("lob{c}"), "kickgain"]);
+        let high = g.mul(&format!("hi{c}"), &[&format!("trb{c}"), "snapgain"]);
+        g.plus(&format!("sum{c}"), &[&low, &format!("mib{c}"), &high]);
+    }
+
+    g.note("3. Space: what differs between the sides is all that crosses or widens, so the middle stays as it is");
+    let minus = g.lin("minusR", -1.0, 0.0);
+    g.chain(&["sumR", &minus]);
+    let apart = g.plus("apart", &["sumL", &minus]);
+    // Sound takes about 0.3 ms longer to the far ear, and the head keeps the treble away from it.
+    let late = g.node_with("crossdly", "delay", Some(DELAY), &[("Delay (s)", 0.0003)]);
+    let far = g.bq("crosslow", "lowpass", 700.0, 0.5, 0.0);
+    g.chain(&[&apart, &late, &far]);
+    let above = g.bq("widehigh", "highpass", 250.0, BUTTERWORTH, 0.0);
+    g.chain(&[&apart, &above]);
+    for (name, from) in [("cross", &far), ("wide", &above)] {
+        let amount = g.glide(name);
+        let some = g.mul(&format!("{name}ed"), &[from, &amount]);
+        let less = g.lin(&format!("{name}less"), -1.0, 0.0);
+        g.chain(&[&some, &less]);
+    }
+    let amount = g.glide("room");
+    // Two reflections for each ear, one from each side, at times that share no rhythm.
+    for (c, far, near, far_time, near_time) in [('L', 'R', 'L', 0.0137, 0.0231), ('R', 'L', 'R', 0.0173, 0.0287)] {
+        let a = g.node_with(&format!("wall{c}1"), "delay", Some(DELAY), &[("Delay (s)", far_time)]);
+        let b = g.node_with(&format!("wall{c}2"), "delay", Some(DELAY), &[("Delay (s)", near_time)]);
+        g.chain(&[&format!("sum{far}"), &a]);
+        g.chain(&[&format!("sum{near}"), &b]);
+        let both = g.plus(&format!("walls{c}"), &[&a, &b]);
+        let thin = g.bq(&format!("room{c}1"), "highpass", 200.0, BUTTERWORTH, 0.0);
+        let soft = g.bq(&format!("room{c}2"), "lowpass", 5000.0, BUTTERWORTH, 0.0);
+        let level = g.lin(&format!("room{c}3"), 0.6, 0.0);
+        g.chain(&[&both, &thin, &soft, &level]);
+        g.mul(&format!("room{c}"), &[&level, &amount]);
+    }
+    for (c, crossing, widening) in [('L', "crossless", "wideed"), ('R', "crossed", "wideless")] {
+        let space = g.plus(&format!("spc{c}"), &[&format!("sum{c}"), crossing, widening, &format!("room{c}")]);
+        let abs = g.node(&format!("abs{c}"), "abs", &[]);
+        g.chain(&[&space, &abs]);
+    }
+
+    g.note("4. A limiter for both sides together, then a soft ceiling that leaves normal levels alone");
+    g.node("peak", "max", &[]);
+    g.link("absL:Out", "peak:In 1");
+    g.link("absR:Out", "peak:In 2");
+    let env = g.bq("limenv", "lowpass", 20.0, 0.5, 0.0);
+    let scaled = g.lin("limk", 1.5, 0.001);
+    let inverse = g.node("liminv", "recip", &[]);
+    let limit = g.node("limgain", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
+    g.chain(&["peak", &env, &scaled, &inverse, &limit]);
+    for c in sides {
+        // y = x / (1 + x^8)^(1/8)
+        let limited = g.mul(&format!("lim{c}"), &[&format!("spc{c}"), "limgain"]);
+        let eighth = g.mul(&format!("p8{c}"), &[&limited; 8].map(String::as_str));
+        let plus = g.lin(&format!("p8k{c}"), 1.0, 1.0);
+        let roots = [1, 2, 3].map(|i| g.node(&format!("rt{i}{c}"), "sqrt", &[]));
+        let soft = g.node(&format!("soft{c}"), "recip", &[]);
+        g.chain(&[&eighth, &plus, &roots[0], &roots[1], &roots[2], &soft]);
+        let sat = g.mul(&format!("sat{c}"), &[&limited, &soft]);
+        let out = g.lin(&format!("out{c}"), 0.99, 0.0);
+        g.chain(&[&sat, &out]);
+    }
+
+    g.note("5. Flat goes around all of this");
+    let (plain, shaped) = g.crossing("shaped");
+    for c in sides {
+        g.blend(&format!("end{c}"), [&format!("dly{c}"), &plain], [&format!("out{c}"), &shaped]);
+    }
+
+    let gap = "\n                    ";
+    let (nodes, links, line) = (g.nodes.join(gap), g.links.join(gap), settings.to_json());
+    let (node, about) = (device.node(), json!({"sink": device.sink, "label": device.label}));
+    let (title, target) = (json!(format!("Boomlet ({})", device.label)), json!(device.sink));
+    format!(
+        r#"# Written by Boomlet for one output of this computer. Change it in Boomlet, not here.
+# device: {about}
+# setelan: {line}
+# To remove it: delete this file, then run  systemctl --user restart filter-chain
+context.modules = [
+    {{ name = libpipewire-module-filter-chain
+        flags = [ nofail ]
+        args = {{
+            node.description = {title}
+            media.name       = {title}
+            filter.graph = {{
+                nodes = [
+                    {nodes}
+                ]
+                links = [
+                    {links}
+                ]
+                inputs  = [ "srcL:In" "srcR:In" ]
+                outputs = [ "endL:Out" "endR:Out" ]
+            }}
+            audio.rate = 48000
+            audio.channels = 2
+            audio.position = [ FL FR ]
+            capture.props = {{
+                node.name   = "{node}.input"
+                media.class = Audio/Sink
+                filter.smart = true
+                filter.smart.name = "{node}"
+                filter.smart.target = {{ node.name = {target} }}
+            }}
+            playback.props = {{
+                node.name    = "{node}.output"
+                node.passive = true
+            }}
+        }}
+    }}
+]
+"#
+    )
+}
+
+/// The output a file was written for; `None` for the laptop's own file, which does not say.
+pub fn read_device(conf: &str) -> Option<Device> {
+    let about: Value = conf.lines().find_map(|line| serde_json::from_str(line.strip_prefix("# device: ")?).ok())?;
+    let kind = read_settings(conf)?.kind;
+    Some(Device { sink: about["sink"].as_str()?.to_owned(), label: about["label"].as_str()?.to_owned(), kind })
+}
+
 /// The settings a configuration file was written with.
 pub fn read_settings(conf: &str) -> Option<Settings> {
     conf.lines().find_map(|line| Settings::from_json(line.strip_prefix("# setelan: ")?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device::Kind;
+
+    #[test]
+    fn a_file_for_another_output_says_what_it_is_for() {
+        let device =
+            Device { sink: "bluez_output.AA.1".into(), label: "Ana's \"R&B\" box".into(), kind: Kind::Speakers };
+        let settings = Settings { space: 3, bass: 2, ..Settings::start(Kind::Speakers) };
+        let conf = build_outside(&settings, &device);
+        assert_eq!((read_device(&conf), read_settings(&conf)), (Some(device), Some(settings)));
+        assert_eq!(read_device(&build(&Settings::default(), Layout::Twin, SPEAKER, "")), None);
+        // Whatever a device calls itself, it stays inside its quotes.
+        assert!(conf.contains(r#"node.description = "Boomlet (Ana's \"R&B\" box)""#));
+    }
+
+    /// Every control the settings change exists in the graph, and every link joins two filters that are there.
+    #[test]
+    fn the_graphs_hold_together() {
+        let outside = Device { sink: "s".into(), label: "l".into(), kind: Kind::Headphones };
+        let start = Settings::start(Kind::Headphones);
+        for (conf, settings) in [
+            (build(&Settings::default(), Layout::Twin, SPEAKER, ""), Settings::default()),
+            (build_outside(&start, &outside), start),
+        ] {
+            let names: Vec<&str> = conf
+                .lines()
+                .filter_map(|l| l.trim().strip_prefix("{ type = builtin name = ")?.split(' ').next())
+                .collect();
+            let mut unique = names.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), names.len(), "a name is used twice");
+            for line in conf.lines().filter(|l| l.contains("output = \"") && l.contains("input = \"")) {
+                for end in line.split('"').skip(1).step_by(2) {
+                    assert!(names.contains(&end.split(':').next().unwrap()), "{end} leads nowhere");
+                }
+            }
+            for (control, _) in
+                [settings.eq_controls(Path::B), settings.level_controls(), settings.path_controls(Path::B)].concat()
+            {
+                assert!(names.contains(&control.split(':').next().unwrap()), "{control} does not exist");
+            }
+        }
+    }
 }

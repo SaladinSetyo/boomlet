@@ -4,6 +4,7 @@
 //! plays ([`pipewire`]) and keeps the settings ([`store`]). The window lives in the `ui` module of the binary.
 
 pub mod chain;
+pub mod device;
 pub mod pipewire;
 pub mod preset;
 pub mod response;

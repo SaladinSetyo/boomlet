@@ -1,7 +1,8 @@
-//! Where settings live. The current sound is a line in the effect's own file, so there is one source of truth: the
-//! file PipeWire loads at login. Saved presets are a separate list and never decide what plays.
+//! Where settings live. The sound of each output is a line in its effect's own file, so there is one source of truth:
+//! the file PipeWire loads at login. Saved presets are a separate list and never decide what plays.
 
-use crate::chain::{build, read_settings, Layout, SPEAKER};
+use crate::chain::{build, build_outside, read_settings, Layout, SPEAKER};
+use crate::device::{Device, Kind};
 use crate::pipewire::Error;
 use crate::preset::Preset;
 use crate::settings::Settings;
@@ -16,9 +17,11 @@ fn config_home() -> PathBuf {
     }
 }
 
-/// The file PipeWire's filter-chain service loads. Its name dates from before the project was called Boomlet.
-pub fn effect_file() -> PathBuf {
-    config_home().join("pipewire/filter-chain.conf.d/speaker-nendang.conf")
+/// The file PipeWire's filter-chain service loads for an output. The name of the laptop's dates from before the project
+/// was called Boomlet.
+pub fn effect_file(device: &Device) -> PathBuf {
+    let name = if device.is_laptop() { "speaker-nendang".to_owned() } else { device.node() };
+    config_home().join(format!("pipewire/filter-chain.conf.d/{name}.conf"))
 }
 
 pub fn presets_file() -> PathBuf {
@@ -39,13 +42,26 @@ fn write_whole(path: &Path, text: &str) -> Result<(), Error> {
     fs::rename(&part, path).map_err(failed(path))
 }
 
-/// The saved settings, or `None` while the effect has not been set up.
-pub fn load() -> Option<Settings> {
-    read_settings(&fs::read_to_string(effect_file()).ok()?)
+/// The saved settings of an output, or `None` while its effect has not been set up.
+pub fn load(device: &Device) -> Option<Settings> {
+    let settings = read_settings(&fs::read_to_string(effect_file(device)).ok()?)?;
+    // A file moved here from another output would bring filters that do not belong.
+    ((settings.kind == Kind::Laptop) == device.is_laptop()).then_some(settings)
 }
 
-pub fn save(settings: &Settings) -> Result<(), Error> {
-    write_whole(&effect_file(), &build(settings, Layout::Twin, SPEAKER, ""))
+pub fn save(device: &Device, settings: &Settings) -> Result<(), Error> {
+    let text =
+        if device.is_laptop() { build(settings, Layout::Twin, SPEAKER, "") } else { build_outside(settings, device) };
+    write_whole(&effect_file(device), &text)
+}
+
+/// Forgets an output: its effect is gone once the service has started again.
+pub fn forget(device: &Device) -> Result<(), Error> {
+    let path = effect_file(device);
+    match fs::remove_file(&path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(failed(&path)(error)),
+        _ => Ok(()),
+    }
 }
 
 /// Your own presets, in the order they were saved. A file that cannot be read counts as empty; it is kept aside when
@@ -71,7 +87,12 @@ pub fn save_presets(presets: &[Preset]) -> Result<(), Error> {
     }
     let entry = |p: &Preset| {
         let s = p.settings;
-        json!({"name": p.name, "settings": {"kick": s.kick, "treble": s.treble, "bass": s.bass, "eq": s.eq, "bands": s.gains}})
+        let mut settings = json!({"kick": s.kick, "treble": s.treble, "bass": s.bass, "eq": s.eq, "bands": s.gains});
+        if s.kind != Kind::Laptop {
+            settings["kind"] = s.kind.key().into();
+            settings["space"] = s.space.into();
+        }
+        json!({"name": p.name, "settings": settings})
     };
     let list = json!({"version": 1, "presets": presets.iter().map(entry).collect::<Vec<_>>()});
     write_whole(&path, &format!("{list:#}\n"))

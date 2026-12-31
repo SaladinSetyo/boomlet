@@ -7,9 +7,9 @@
 
 # Boomlet
 
-Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters, and leaves headphones and other outputs alone. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
+Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.1.4, before the first release.** Every feature below is built and tested automatically. It is made for one laptop on purpose: on any other computer it says so and changes nothing.
+> **Status: 0.2.0, before the first release.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>
@@ -24,8 +24,8 @@ Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer o
 | **Film**: clear dialogue, and big scenes stay big | **Podcast**: voices up front, without the boom |
 | <img src="docs/screenshots/save-dark.png" alt="A dialog that saves the current sound under the name Late Night"> | <img src="docs/screenshots/presets-dark.png" alt="The list of presets with Flat and the saved Late Night"> |
 | **Save as Preset**: keep a sound you made | **My Presets**: yours, and Flat |
-| <img src="docs/screenshots/headphones-dark.png" alt="A bar that says sound goes to headphones and Boomlet is paused"> | <img src="docs/screenshots/music-light.png" alt="The Music preset in the light style"> |
-| **Headphones**: left alone, and the window says so | **Light and dark**: follows the desktop |
+| <img src="docs/screenshots/headphones-dark.png" alt="AirPods Pro with their own Film preset and a fourth level called Space"> | <img src="docs/screenshots/music-light.png" alt="The Music preset in the light style"> |
+| **Headphones and speakers**: a sound of their own, with Space | **Light and dark**: follows the desktop |
 | <img src="docs/screenshots/about-dark.png" alt="About Boomlet with what is new, details, credits and the license"> | |
 | **About**: what it does, how it works and what is new | |
 
@@ -41,6 +41,8 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 - **An equalizer you can see.** Six handles on the graph, from -12 to 12 dB. The line shows what they do together.
 - **A live wave.** It shows how loud each frequency is right now and never rises above the line. It reads what goes to the speaker, not the microphone, and keeps nothing.
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.
+- **A sound for every output.** The window follows what plays: the laptop, headphones, a Bluetooth speaker, a screen. Each keeps its own settings and gets them back when it is connected again. Until you set one up, it plays exactly as before.
+- **Space**, for headphones and speakers. On headphones the sound leaves your head and comes from in front of you; on speakers it gets wider than the box.
 - **Changes without a click or a gap**, while the music plays.
 - **One switch** to compare with the original sound.
 - **One set of settings** for the window and the terminal command, kept for the next login.
@@ -56,7 +58,7 @@ Download the `.deb` from the [releases](https://github.com/SaladinSetyo/boomlet/
 sudo apt install ./boomlet_*_amd64.deb
 ```
 
-Open **Boomlet** from the app grid. The first time, press **Start Effect**.
+Open **Boomlet** from the app grid. The first time, press **Start Effect**. When you connect headphones or a speaker, press **Set Up** once; sound pauses for about a second.
 
 Updates through `apt` come from the project's own signed repository once it is switched on; see [docs/releasing.md](docs/releasing.md).
 
@@ -66,13 +68,15 @@ Updates through `apt` come from the project's own signed repository once it is s
 |---|---|
 | Choose a preset | `boomlet preset film` |
 | Drag a handle, or use the arrow keys on it | `boomlet band 150 6.5` |
-| Move Kick, Treble or Bass | `boomlet kick 8` |
+| Move Kick, Treble, Bass or Space | `boomlet kick 8` |
 | Turn **Effect** off and on | `boomlet off`, `boomlet on` |
-| **Reset to Music** (Ctrl+R) | `boomlet reset` |
+| **Reset to Music**, or **to Flat** on other outputs (Ctrl+R) | `boomlet reset` |
+| **Set Up** a new output | `boomlet setup` |
+| Click the name of the output, then **Stop Shaping** | `boomlet remove` |
 | **Save as Preset** (Ctrl+S) | |
 | | `boomlet status` |
 
-`boomlet --help` lists everything. The effect keeps working when the window is closed, and is always on again after a login.
+Everything is about the output that plays now. `boomlet --help` lists all commands. The effect keeps working when the window is closed, and is always on again after a login.
 
 ## Remove
 
@@ -80,10 +84,10 @@ Updates through `apt` come from the project's own signed repository once it is s
 sudo apt remove boomlet
 ```
 
-The effect itself is a file in your home folder, which packages may not touch. To remove it too, and your presets:
+The effects themselves are files in your home folder, which packages may not touch. To remove them too, and your presets:
 
 ```bash
-rm ~/.config/pipewire/filter-chain.conf.d/speaker-nendang.conf ~/.config/boomlet/presets.json
+rm -f ~/.config/pipewire/filter-chain.conf.d/speaker-nendang.conf ~/.config/pipewire/filter-chain.conf.d/boomlet_*.conf ~/.config/boomlet/presets.json
 ```
 
 ```bash

@@ -1,3 +1,11 @@
+boomlet (0.2.0) unstable; urgency=medium
+
+  * An equalizer for headphones, Bluetooth speakers and other outputs, each
+    with settings of its own, and Space to make them sound wider.
+  * The window and the command follow the output that plays.
+
+ -- Saladin <234761924+SaladinSetyo@users.noreply.github.com>  Thu, 31 Dec 2026 12:00:00 +0700
+
 boomlet (0.1.4) unstable; urgency=medium
 
   * The wave glides instead of jumping and has a smooth edge, for a fifth

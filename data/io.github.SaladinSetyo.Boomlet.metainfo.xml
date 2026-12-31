@@ -11,12 +11,14 @@
   <description>
     <p>
       Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of
-      every app with PipeWire's own filters, and leaves headphones and other outputs alone.
+      every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their
+      own.
     </p>
     <ul>
       <li>Presets made for music, films and podcasts on this speaker, and your own</li>
       <li>Six bands to drag on the graph, heard at once and without clicks</li>
       <li>A live wave that shows what the speaker plays at each frequency</li>
+      <li>Space for headphones and speakers: in front of you instead of in your head, or wider than the box</li>
       <li>One switch to compare with the original sound</li>
     </ul>
   </description>
@@ -28,6 +30,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-31">
+      <description>
+        <p>A sound for everything you connect.</p>
+        <ul>
+          <li>Headphones, Bluetooth speakers and other outputs each keep settings of their own, and the window follows what plays</li>
+          <li>Space takes the sound out of your head on headphones, and makes it wider on speakers</li>
+          <li>Music, Film and Podcast have a version for them, and until you set one up it plays untouched</li>
+          <li>The laptop's speaker sounds exactly as before</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-12-29">
       <description>
         <p>A wave that glides instead of jumping.</p>

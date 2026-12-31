@@ -2,9 +2,10 @@ use super::eq_view::EqView;
 use super::worker::{Event, Job, Worker};
 use super::APP_ID;
 use crate::cli::explain;
-use crate::i18n::{fill, gettext, preset_name};
+use crate::i18n::{device_name, fill, gettext, preset_name};
 use adw::prelude::*;
-use boomlet::pipewire::{Output, Status};
+use boomlet::device::{Device, Kind};
+use boomlet::pipewire::Status;
 use boomlet::preset::{self, BadName, BuiltIn, Preset};
 use boomlet::settings::Settings;
 use boomlet::spectrum::{Meter, Motion, PlayHead, POINTS};
@@ -32,13 +33,23 @@ pub struct Window {
     content: gtk::Box,
     panels: [gtk::Box; 2],
     switch: gtk::Switch,
+    device_button: gtk::MenuButton,
+    device_icon: gtk::Image,
+    device_label: gtk::Label,
     scenes: adw::ToggleGroup,
     presets_button: gtk::MenuButton,
     presets_name: gtk::Label,
     eq: EqView,
-    levels: [(gtk::Scale, gtk::Label); 3],
+    levels: [(gtk::Scale, gtk::Label); 4],
+    /// The fourth level, which only outputs other than the laptop's speaker have.
+    space: gtk::Box,
+    reset: gtk::Button,
     note: gtk::Label,
 
+    /// The output this window is about: the one that plays, or played last.
+    device: RefCell<Device>,
+    /// Whether Boomlet shapes that output, or can without asking.
+    set_up: Cell<bool>,
     settings: Cell<Settings>,
     own: RefCell<Vec<Preset>>,
     status: RefCell<Option<Status>>,
@@ -67,6 +78,15 @@ fn toast(text: &str) -> adw::Toast {
     adw::Toast::builder().title(text).use_markup(false).build()
 }
 
+/// What the Space level does on this kind of output.
+fn space_does(kind: Kind) -> String {
+    match kind {
+        Kind::Laptop => String::new(),
+        Kind::Headphones => gettext("Space takes the sound out of your head and puts it in the room in front of you."),
+        Kind::Speakers => gettext("Space makes the sound wider than the speakers are."),
+    }
+}
+
 fn column(spacing: i32) -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Vertical, spacing)
 }
@@ -74,7 +94,10 @@ fn column(spacing: i32) -> gtk::Box {
 impl Window {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let (events, inbox) = async_channel::unbounded();
-        let settings = store::load().unwrap_or_default();
+        // The first word from PipeWire says which output it really is.
+        let device = Device::laptop();
+        let known = store::load(&device);
+        let settings = known.unwrap_or_default();
 
         let brand = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         brand.append(
@@ -96,6 +119,13 @@ impl Window {
                 .menu_model(&menu)
                 .build(),
         );
+        let device_icon = gtk::Image::new();
+        let device_label = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(20).build();
+        let device_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        device_row.append(&device_icon);
+        device_row.append(&device_label);
+        let device_button = gtk::MenuButton::builder().child(&device_row).css_classes(["flat", "device"]).build();
+        header.pack_start(&device_button);
         let switch = gtk::Switch::builder()
             .active(true)
             .valign(gtk::Align::Center)
@@ -153,7 +183,8 @@ impl Window {
         eq_panel.append(&eq);
 
         let level_panel = gtk::Box::builder().spacing(32).homogeneous(true).css_classes(["panel", "levels"]).build();
-        let levels = [gettext("Kick"), gettext("Treble"), gettext("Bass")].map(|name| {
+        let mut space = column(2);
+        let levels = [gettext("Kick"), gettext("Treble"), gettext("Bass"), gettext("Space")].map(|name| {
             let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 10.0, 1.0);
             scale.set_draw_value(false);
             scale.set_round_digits(0);
@@ -168,6 +199,7 @@ impl Window {
             cell.append(&row);
             cell.append(&scale);
             level_panel.append(&cell);
+            space = cell;
             (scale, value)
         });
         let note = gtk::Label::builder()
@@ -176,11 +208,7 @@ impl Window {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["dim"])
             .build();
-        let reset = gtk::Button::builder()
-            .label(gettext("Reset to Music"))
-            .action_name("win.reset")
-            .css_classes(["flat"])
-            .build();
+        let reset = gtk::Button::builder().action_name("win.reset").css_classes(["flat"]).build();
         let save = gtk::Button::builder().label(gettext("Save as Preset")).action_name("win.save-preset").build();
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         bottom.append(&note);
@@ -233,12 +261,19 @@ impl Window {
             content,
             panels: [eq_panel, level_panel],
             switch,
+            device_button,
+            device_icon,
+            device_label,
             scenes,
             presets_button,
             presets_name,
             eq,
             levels,
+            space,
+            reset,
             note,
+            device: RefCell::new(device),
+            set_up: Cell::new(known.is_some()),
             settings: Cell::new(settings),
             own: RefCell::new(store::load_presets()),
             status: RefCell::new(None),
@@ -258,6 +293,7 @@ impl Window {
         this.listen(inbox);
         this.follow_file();
         this.follow_sound();
+        this.show_device();
         this.show_settings();
         this
     }
@@ -289,7 +325,7 @@ impl Window {
                 self,
                 move |scale| {
                     let (mut next, value) = (this.settings.get(), scale.value().round() as u8);
-                    *[&mut next.kick, &mut next.treble, &mut next.bass][i] = value;
+                    *[&mut next.kick, &mut next.treble, &mut next.bass, &mut next.space][i] = value;
                     if !this.showing.get() && next != this.settings.get() {
                         this.change(next);
                     }
@@ -302,7 +338,7 @@ impl Window {
             move |group| {
                 let chosen = SCENES.iter().find(|s| group.active_name().is_some_and(|name| name == s.name()));
                 if let (false, Some(scene)) = (this.showing.get(), chosen) {
-                    this.change(scene.settings());
+                    this.change(scene.settings(this.settings.get().kind));
                 }
             }
         ));
@@ -312,7 +348,7 @@ impl Window {
             move |switch| {
                 if !this.showing.get() {
                     this.switching.set(this.switching.get() + 1);
-                    this.worker.borrow().send(Job::Enable(switch.is_active()));
+                    this.worker.borrow().send(Job::Enable(this.device.borrow().clone(), switch.is_active()));
                 }
             }
         ));
@@ -321,13 +357,18 @@ impl Window {
             self,
             move |banner| {
                 banner.set_sensitive(false);
-                this.worker.borrow().send(Job::Start);
+                this.worker.borrow().send(Job::Start(this.device.borrow().clone(), this.settings.get()));
             }
         ));
         self.presets_button.set_create_popup_func(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |button| button.set_popover(Some(&this.presets_popover()))
+        ));
+        self.device_button.set_create_popup_func(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |button| button.set_popover(Some(&this.device_popover()))
         ));
 
         let action = |name: &str, keys: &[&str], call: fn(&Rc<Self>)| {
@@ -340,7 +381,7 @@ impl Window {
             self.window.add_action(&action);
             app.set_accels_for_action(&format!("win.{name}"), keys);
         };
-        action("reset", &["<Control>r"], |this| this.change(Settings::default()));
+        action("reset", &["<Control>r"], |this| this.change(Settings::start(this.settings.get().kind)));
         action("save-preset", &["<Control>s"], Self::ask_preset_name);
         action("about", &[], Self::show_about);
         action("quit", &["<Control>q", "<Control>w"], |this| this.window.close());
@@ -348,21 +389,60 @@ impl Window {
 
     /// A change by hand: shown, heard and saved.
     fn change(&self, next: Settings) {
-        // Keys reach this even while the controls are greyed out.
-        if self.status.borrow().as_ref().is_some_and(|s| !s.has_speaker) {
+        // Keys reach this even while the controls are greyed out, and a list of presets may be older than the output.
+        if !self.set_up.get() || (next.kind == Kind::Laptop) != self.device.borrow().is_laptop() {
             return;
         }
         self.settings.set(next);
         self.changed_at.set(Some(Instant::now()));
         self.show_settings();
-        self.worker.borrow().send(Job::Apply(next));
+        self.worker.borrow().send(Job::Apply(self.device.borrow().clone(), next));
+    }
+
+    /// Turns the window to another output, with the sound that output has.
+    fn turn_to(self: &Rc<Self>, device: Device) {
+        for button in [&self.presets_button, &self.device_button] {
+            button.popdown();
+        }
+        self.settings.set(store::load(&device).unwrap_or(Settings::start(device.kind)));
+        self.changed_at.set(None);
+        if let Some(meter) = self.meter.borrow().as_ref() {
+            meter.follow(&device.sink);
+        }
+        self.device.replace(device);
+        self.follow_file();
+        self.show_device();
+        self.show_settings();
+    }
+
+    fn show_device(&self) {
+        let device = self.device.borrow();
+        let name = device_name(&device);
+        self.device_label.set_label(&name);
+        self.device_button.set_tooltip_text(Some(&name));
+        self.device_button.update_property(&[gtk::accessible::Property::Label(&fill("Output: {}", &name))]);
+        // There is nothing to choose for the laptop's own speaker, so there the button is only a label.
+        let choices = !device.is_laptop();
+        self.device_button.set_can_target(choices);
+        self.device_button.set_can_focus(choices);
+        self.device_button.set_always_show_arrow(choices);
+        self.space.set_visible(choices);
+        self.reset.set_label(&if choices { gettext("Reset to Flat") } else { gettext("Reset to Music") });
     }
 
     fn show_settings(&self) {
         let settings = self.settings.get();
         self.showing.set(true);
         self.eq.show_gains(settings.heard_gains());
-        for ((scale, value), level) in self.levels.iter().zip([settings.kick, settings.treble, settings.bass]) {
+        let kind = settings.kind;
+        self.device_icon.set_icon_name(Some(match kind {
+            Kind::Laptop => "computer-symbolic",
+            Kind::Headphones => "audio-headphones-symbolic",
+            Kind::Speakers => "audio-speakers-symbolic",
+        }));
+        self.space.set_tooltip_text(Some(&space_does(kind)));
+        let levels = [settings.kick, settings.treble, settings.bass, settings.space];
+        for ((scale, value), level) in self.levels.iter().zip(levels) {
             scale.set_value(level.into());
             value.set_label(&level.to_string());
         }
@@ -387,35 +467,52 @@ impl Window {
     fn show_note(&self) {
         let own_sound = preset::matching(&self.settings.get(), &self.own.borrow()).is_none();
         let status = self.status.borrow();
-        let text = match status.as_ref() {
-            Some(s) if s.node.is_none() || !s.has_speaker => String::new(),
-            Some(s) if !s.enabled => gettext("Off: this is the original sound"),
-            Some(Status { output: Output::Other(_), .. }) => gettext("Changes apply when the laptop speaker is back"),
+        let device = self.device.borrow();
+        let text = match status.as_ref().map(|s| &s.effect) {
+            Some(None) => String::new(),
+            Some(Some(effect)) if !effect.enabled => gettext("Off: this is the original sound"),
             _ if own_sound => gettext("Your own sound, not saved as a preset yet"),
-            _ => gettext("Shaping the laptop speaker"),
+            _ if device.is_laptop() => gettext("Shaping the laptop speaker"),
+            _ if self.settings.get().is_untouched() => fill("{} plays as it is", &device.label),
+            _ => fill("Shaping {}", &device.label),
         };
         self.note.set_label(&text);
     }
 
-    fn show_status(&self, status: Status) {
-        let (title, button) = match &status {
-            s if !s.has_speaker => {
-                (gettext("This computer does not have the speaker Boomlet is made for, so nothing is changed."), None)
+    fn show_status(self: &Rc<Self>, status: Status) {
+        if let Some(output) = &status.output {
+            let shown = self.device.borrow().clone();
+            if shown.sink != output.sink {
+                self.turn_to(output.clone());
+            } else if shown != *output {
+                self.device.replace(output.clone());
+                self.show_device();
             }
-            s if s.node.is_none() => (gettext("The effect is not running."), Some(gettext("Start Effect"))),
-            Status { output: Output::Other(name), .. } => {
-                (fill("Sound goes to {}. Boomlet only shapes the laptop speaker, so it is paused.", name), None)
+        }
+        let device = self.device.borrow().clone();
+        let here = status.output.is_some() && device.is_laptop();
+        self.set_up.set(here || status.effect.is_some() || store::load(&device).is_some());
+        let (title, button) = match &status.effect {
+            Some(_) => (String::new(), None),
+            None if status.output.is_none() && !self.set_up.get() => {
+                (gettext("There is nothing to play sound on."), None)
             }
-            _ => (String::new(), None),
+            None if self.set_up.get() => (gettext("The effect is not running."), Some(gettext("Start Effect"))),
+            None => (
+                fill("Boomlet does not shape {} yet. Sound pauses for a moment while it is set up.", &device.label),
+                Some(gettext("Set Up")),
+            ),
         };
         self.banner.set_sensitive(true);
         self.banner.set_title(&title);
         self.banner.set_button_label(button.as_deref());
         self.banner.set_revealed(!title.is_empty());
-        self.content.set_sensitive(status.has_speaker);
-        self.switch.set_sensitive(status.node.is_some());
+        self.content.set_sensitive(self.set_up.get());
+        self.switch.set_sensitive(status.effect.is_some());
+        let enabled = status.effect.as_ref().is_some_and(|e| e.enabled);
         for panel in &self.panels {
-            if status.node.is_some() && status.enabled && !matches!(status.output, Output::Other(_)) {
+            // What cannot be used yet is pale already.
+            if enabled || !self.set_up.get() {
                 panel.remove_css_class("waiting");
             } else {
                 panel.add_css_class("waiting");
@@ -423,9 +520,9 @@ impl Window {
         }
         // Setting a switch stops it in the middle of its slide and loses the click, even when nothing changes. So it is
         // left alone unless it is wrong, and while a click is still on its way to PipeWire.
-        if self.switching.get() == 0 && self.switch.is_active() != status.enabled {
+        if self.switching.get() == 0 && self.switch.is_active() != enabled {
             self.showing.set(true);
-            self.switch.set_active(status.enabled);
+            self.switch.set_active(enabled);
             self.showing.set(false);
         }
         self.status.replace(Some(status));
@@ -463,7 +560,7 @@ impl Window {
 
     /// The terminal command writes the same file; what it changes shows up here.
     fn follow_file(self: &Rc<Self>) {
-        let file = gio::File::for_path(store::effect_file());
+        let file = gio::File::for_path(store::effect_file(&self.device.borrow()));
         let Ok(monitor) = file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
         monitor.connect_changed(glib::clone!(
             #[weak(rename_to = this)]
@@ -491,7 +588,7 @@ impl Window {
             }
             return;
         }
-        if let Some(settings) = store::load().filter(|s| *s != self.settings.get()) {
+        if let Some(settings) = store::load(&self.device.borrow()).filter(|s| *s != self.settings.get()) {
             self.settings.set(settings);
             self.show_settings();
         }
@@ -516,7 +613,7 @@ impl Window {
         });
         self.window.connect_suspended_notify(move |_| look());
 
-        self.meter.replace(Some(Meter::start()));
+        self.meter.replace(Some(Meter::start(&self.device.borrow().sink)));
         glib::timeout_add_local(
             LISTEN,
             glib::clone!(
@@ -574,6 +671,89 @@ impl Window {
         glib::ControlFlow::Continue
     }
 
+    /// What can be said about an output other than the laptop's speaker.
+    fn device_popover(self: &Rc<Self>) -> gtk::Popover {
+        let device = self.device.borrow().clone();
+        let content = column(10);
+        content.add_css_class("device-menu");
+        let popover = gtk::Popover::builder().child(&content).build();
+        let wrapped = |text: &str, class: &str| {
+            gtk::Label::builder()
+                .label(text)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .max_width_chars(32)
+                .css_classes([class])
+                .build()
+        };
+        content.append(&wrapped(&device.label, "scene-name"));
+        if !self.set_up.get() {
+            content.append(&wrapped(&gettext("Not set up yet, so it plays as it is."), "dim"));
+            return popover;
+        }
+        let kinds = adw::ToggleGroup::builder().homogeneous(true).build();
+        for (kind, name) in [(Kind::Headphones, gettext("Headphones")), (Kind::Speakers, gettext("Speakers"))] {
+            kinds.add(adw::Toggle::builder().name(kind.key()).label(&name).build());
+        }
+        let kind = self.settings.get().kind;
+        kinds.set_active_name(Some(kind.key()));
+        kinds.update_property(&[gtk::accessible::Property::Label(&gettext("Kind of output"))]);
+        let does = wrapped(&space_does(kind), "dim");
+        content.append(&kinds);
+        content.append(&does);
+        kinds.connect_active_name_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |group| {
+                let Some(kind) = group.active_name().and_then(|name| Kind::from_key(&name)) else { return };
+                does.set_label(&space_does(kind));
+                this.change(Settings { kind, ..this.settings.get() });
+            }
+        ));
+        let forget = gtk::Button::builder().label(gettext("Stop Shaping…")).css_classes(["flat"]).build();
+        forget.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            popover,
+            move |_| {
+                popover.popdown();
+                this.ask_to_forget(device.clone());
+            }
+        ));
+        content.append(&forget);
+        popover
+    }
+
+    fn ask_to_forget(self: &Rc<Self>, device: Device) {
+        let dialog = adw::AlertDialog::builder()
+            .heading(fill("Stop shaping {}?", &device.label))
+            .body(gettext("It will play as it is, and its settings here are removed. Your presets stay. Sound pauses for a moment."))
+            .default_response("cancel")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", &gettext("Cancel")), ("stop", &gettext("Stop Shaping"))]);
+        dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(
+            Some("stop"),
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| {
+                    if this.device.borrow().sink == device.sink {
+                        this.set_up.set(false);
+                        this.settings.set(Settings::start(device.kind));
+                        this.changed_at.set(None);
+                        this.show_settings();
+                    }
+                    this.worker.borrow().send(Job::Forget(device.clone()));
+                }
+            ),
+        );
+        dialog.present(Some(&self.window));
+    }
+
     fn presets_popover(self: &Rc<Self>) -> gtk::Popover {
         let list = column(2);
         let popover = gtk::Popover::builder().child(&list).build();
@@ -627,9 +807,10 @@ impl Window {
             list.append(&row);
         };
         let flat = BuiltIn::Flat;
-        row(flat.name(), &preset_name(flat), flat.settings(), false);
+        let kind = self.settings.get().kind;
+        row(flat.name(), &preset_name(flat), flat.settings(kind), false);
         let own = self.own.borrow();
-        if own.is_empty() {
+        if preset::usable(&own, kind).next().is_none() {
             let hint = gettext("Change the sound, then choose Save as Preset to keep it here.");
             let hint = gtk::Label::builder()
                 .label(hint)
@@ -648,8 +829,8 @@ impl Window {
             }
             list.append(&hint);
         }
-        for own in own.iter() {
-            row(&own.name, &own.name, own.settings, true);
+        for own in preset::usable(&own, kind) {
+            row(&own.name, &own.name, Settings { kind, ..own.settings }, true);
         }
         popover
     }
@@ -724,7 +905,9 @@ impl Window {
     }
 
     fn delete_preset(self: &Rc<Self>, name: &str) {
-        let Some(index) = self.own.borrow().iter().position(|p| p.name == name) else { return };
+        let kind = self.settings.get().kind;
+        let is_it = |p: &Preset| p.name == name && p.settings.kind.shares_presets_with(kind);
+        let Some(index) = self.own.borrow().iter().position(is_it) else { return };
         let gone = self.own.borrow_mut().remove(index);
         if let Err(error) = store::save_presets(&self.own.borrow()) {
             self.toasts.add_toast(toast(&explain(&error)));
@@ -737,7 +920,7 @@ impl Window {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                if this.own.borrow().iter().any(|p| p.name == gone.name) {
+                if preset::usable(&this.own.borrow(), gone.settings.kind).any(|p| p.name == gone.name) {
                     return; // The name has been used again since.
                 }
                 let at = index.min(this.own.borrow().len());
@@ -760,10 +943,10 @@ impl Window {
         about.set_developers(&["Saladin Setyo https://github.com/SaladinSetyo"]);
         about.set_comments(
             &[
-                gettext("Boomlet shapes everything the laptop's speaker plays: music gets round bass and kicks that land, films keep clear dialogue, and voices stay up front. Headphones and other outputs are left alone."),
+                gettext("Boomlet shapes everything the laptop's speaker plays: music gets round bass and kicks that land, films keep clear dialogue, and voices stay up front. Headphones and other speakers each get a sound of their own, and the window follows whatever is playing."),
                 gettext("PipeWire does the work, with filters it already has. Boomlet sets them up and changes them while the sound plays. The effect keeps working when this window is closed, and is on again at every login."),
-                gettext("The wave shows how loud each frequency is in what goes to the speaker, and the line above it is your equalizer. It never uses the microphone, and nothing is recorded or sent anywhere."),
-                gettext("Boomlet is made for one laptop, the MSI Prestige 16 AI+, and tuned by measuring its speaker and by ear."),
+                gettext("The wave shows how loud each frequency is in what plays, and the line above it is your equalizer. It never uses the microphone, and nothing is recorded or sent anywhere."),
+                gettext("The laptop part is made for one machine, the MSI Prestige 16 AI+, and tuned by measuring its speaker and by ear."),
             ]
             .join("\n\n"),
         );

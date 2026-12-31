@@ -1,15 +1,18 @@
 //! The terminal command. It uses the same engine and the same settings file as the window.
 
-use crate::i18n::{fill, gettext};
-use boomlet::pipewire::{self, Error, Output};
+use crate::i18n::{device_name, fill, gettext};
+use boomlet::device::{Device, Kind};
+use boomlet::pipewire::{self, Error, Status};
 use boomlet::preset::{self, BuiltIn};
-use boomlet::settings::{tidy_gain, Settings, BANDS, GAIN_LIMIT, LEVEL_MAX, MUSIC_GAINS};
+use boomlet::settings::{tidy_gain, Settings, BANDS, GAIN_LIMIT, LEVEL_MAX};
 use boomlet::store;
 use std::process::ExitCode;
+use std::time::Duration;
 
 fn usage() -> String {
     gettext(
-        "Boomlet: speaker tuning for the MSI Prestige 16 AI+
+        "Boomlet: speaker tuning for the MSI Prestige 16 AI+, and an equalizer for what you connect to it.
+Every command is about the output that plays now.
 
 boomlet                     open the window
 boomlet status              show what is active
@@ -19,9 +22,12 @@ boomlet preset NAME         switch to a preset
 boomlet kick 0-10           how hard kicks hit
 boomlet treble 0-10         how clear the treble is
 boomlet bass 0-10           how full the bass is
+boomlet space 0-10          how wide the sound is (not on the laptop speaker)
 boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, 2400 or 15000 Hz, -12 to 12 dB
 boomlet eq on | off         use the six equalizer bands, or leave them flat
-boomlet reset               go back to the Music preset
+boomlet reset               go back to where this output started: Music on the laptop speaker, Flat elsewhere
+boomlet setup               start shaping a new output; sound pauses for a moment
+boomlet remove              stop shaping this output and forget its settings
 boomlet --version           show the version",
     )
 }
@@ -30,9 +36,8 @@ boomlet --version           show the version",
 pub fn explain(error: &Error) -> String {
     match error {
         Error::NotLoaded => gettext("The effect is not loaded. Start it with: systemctl --user restart filter-chain"),
-        Error::OtherComputer => {
-            gettext("This computer does not have the speaker Boomlet is made for, so nothing is changed.")
-        }
+        Error::NoOutput => gettext("There is nothing to play sound on."),
+        Error::NotSetUp(name) => fill("Boomlet does not shape {} yet. Set it up with: boomlet setup", name),
         other => other.to_string(),
     }
 }
@@ -57,10 +62,11 @@ enum Change {
 fn change(now: Settings, words: &[&str]) -> Change {
     let level = |text: &str| text.parse::<u8>().ok().filter(|v| *v <= LEVEL_MAX);
     let next = match *words {
-        ["reset"] => Some(Settings::default()),
+        ["reset"] => Some(Settings::start(now.kind)),
         ["kick", v] => level(v).map(|kick| Settings { kick, ..now }),
         ["treble", v] => level(v).map(|treble| Settings { treble, ..now }),
         ["bass", v] => level(v).map(|bass| Settings { bass, ..now }),
+        ["space", v] if now.kind != Kind::Laptop => level(v).map(|space| Settings { space, ..now }),
         ["eq", v @ ("on" | "off")] => Some(Settings { eq: v == "on", ..now }),
         ["band", hz, db] => band_index(hz).and_then(|i| {
             let db = db.replace(',', ".").parse::<f64>().ok().filter(|db| db.abs() <= GAIN_LIMIT)?;
@@ -68,26 +74,33 @@ fn change(now: Settings, words: &[&str]) -> Change {
             gains[i] = tidy_gain(db);
             Some(Settings { eq: true, gains, ..now })
         }),
-        ["preset", ref name @ ..] if !name.is_empty() => preset::find(&name.join(" "), &store::load_presets()),
+        ["preset", ref name @ ..] if !name.is_empty() => {
+            preset::find(&name.join(" "), now.kind, &store::load_presets())
+        }
         _ => None,
     };
     next.map_or(Change::Wrong, Change::To)
 }
 
-fn show(settings: &Settings, status: &pipewire::Status) {
+fn show(device: &Device, settings: &Settings, status: &Status) {
     let name = preset::matching(settings, &store::load_presets()).unwrap_or_else(|| gettext("own sound"));
-    let state = match (status.node, status.enabled, &status.output) {
-        (None, ..) => gettext("not loaded"),
-        (_, false, _) => gettext("off, original sound"),
-        (_, _, Output::Other(output)) => fill("waiting, sound goes to {}", output),
-        _ => gettext("on"),
+    let state = match &status.effect {
+        None if store::load(device).is_none() => gettext("not set up"),
+        None => gettext("not loaded"),
+        Some(effect) if !effect.enabled => gettext("off, original sound"),
+        Some(_) => gettext("on"),
     };
     let eq = if settings.eq { "on" } else { "off" };
-    println!(
-        "Boomlet: {state} | {name} | kick {}  treble {}  bass {} | eq {eq}",
-        settings.kick, settings.treble, settings.bass
-    );
-    if settings.eq && settings.gains != MUSIC_GAINS {
+    let mut line = format!("Boomlet: {state} | ");
+    if !device.is_laptop() {
+        line += &format!("{} | ", device_name(device));
+    }
+    line += &format!("{name} | kick {}  treble {}  bass {}", settings.kick, settings.treble, settings.bass);
+    if !device.is_laptop() {
+        line += &format!("  space {}", settings.space);
+    }
+    println!("{line} | eq {eq}");
+    if settings.eq && settings.gains != Settings::start(settings.kind).gains {
         let names = ["60", "150", "400", "1k", "2.4k", "15k"];
         let list: Vec<String> = names.iter().zip(settings.gains).map(|(n, g)| format!("{n} Hz {g:+.1}")).collect();
         println!("         {}", list.join("  "));
@@ -97,28 +110,59 @@ fn show(settings: &Settings, status: &pipewire::Status) {
 fn list_presets(now: &Settings) {
     let own = store::load_presets();
     let active = preset::matching(now, &own);
-    let names = BuiltIn::ALL.iter().map(|p| p.name().to_owned()).chain(own.iter().map(|p| p.name.clone()));
+    let saved = preset::usable(&own, now.kind).map(|p| p.name.clone());
+    let names = BuiltIn::ALL.iter().map(|p| p.name().to_owned()).chain(saved);
     for name in names {
         println!("{} {name}", if Some(&name) == active.as_ref() { "*" } else { " " });
     }
 }
 
+/// The output that plays. While PipeWire does not say, it is the laptop's speaker, if that has been set up.
+fn target(status: &Result<Status, Error>) -> Option<Device> {
+    let playing = status.as_ref().ok().and_then(|s| s.output.clone());
+    playing.or_else(|| store::load(&Device::laptop()).map(|_| Device::laptop()))
+}
+
+/// Restarts the service that holds the effects, then tells how things are.
+fn restart(device: &Device) -> Result<ExitCode, Error> {
+    pipewire::start_service()?;
+    std::thread::sleep(Duration::from_millis(800));
+    show(device, &store::load(device).unwrap_or(Settings::start(device.kind)), &pipewire::status()?);
+    Ok(ExitCode::SUCCESS)
+}
+
 fn work(words: &[&str]) -> Result<ExitCode, Error> {
-    let now = store::load().unwrap_or_default();
+    let status = pipewire::status();
+    let Some(device) = target(&status) else { return Err(status.err().unwrap_or(Error::NoOutput)) };
+    let known = store::load(&device);
+    let now = known.unwrap_or(Settings::start(device.kind));
     match *words {
         ["preset"] => {
             list_presets(&now);
             return Ok(ExitCode::SUCCESS);
         }
         ["status"] => {
-            show(&now, &pipewire::status()?);
+            show(&device, &now, &status?);
             return Ok(ExitCode::SUCCESS);
         }
         [switch @ ("on" | "off")] => {
-            let node = pipewire::status()?.node.ok_or(Error::NotLoaded)?;
-            pipewire::set_enabled(node, switch == "on")?;
-            show(&now, &pipewire::status()?);
+            let Some(effect) = status?.effect else {
+                let new = known.is_none() && !device.is_laptop();
+                return Err(if new { Error::NotSetUp(device.label) } else { Error::NotLoaded });
+            };
+            pipewire::set_enabled(effect.node, switch == "on")?;
+            show(&device, &now, &pipewire::status()?);
             return Ok(ExitCode::SUCCESS);
+        }
+        ["setup"] => {
+            if known.is_none() {
+                store::save(&device, &now)?;
+            }
+            return restart(&device);
+        }
+        ["remove"] if !device.is_laptop() => {
+            store::forget(&device)?;
+            return restart(&device);
         }
         _ => {}
     }
@@ -130,16 +174,14 @@ fn work(words: &[&str]) -> Result<ExitCode, Error> {
         }
         return Ok(ExitCode::from(2));
     };
-    let status = pipewire::status();
-    let here = status.as_ref().is_ok_and(|s| s.has_speaker);
-    if !here && store::load().is_none() {
-        return Err(status.err().unwrap_or(Error::OtherComputer));
+    if known.is_none() && !device.is_laptop() {
+        return Err(Error::NotSetUp(device.label));
     }
     // Saved first: even if the effect is not running now, the next login uses it.
-    store::save(&next)?;
+    store::save(&device, &next)?;
     let status = status?;
-    pipewire::apply(&status, &next)?;
-    show(&next, &status);
+    pipewire::apply(status.effect.as_ref().ok_or(Error::NotLoaded)?, &next)?;
+    show(&device, &next, &status);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -182,7 +224,11 @@ mod tests {
         assert_eq!(get(&["reset"]), Some(Settings::default()));
         assert_eq!(get(&["kick", "9"]).unwrap().kick, 9);
         assert_eq!(get(&["band", "150", "3,5"]).unwrap().gains, [0.0, 3.5, 0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(get(&["preset", "PODCAST"]), Some(BuiltIn::Podcast.settings()));
+        assert_eq!(get(&["preset", "PODCAST"]), Some(BuiltIn::Podcast.settings(Kind::Laptop)));
+        assert_eq!(get(&["space", "3"]), None);
+        let phones = Settings::start(Kind::Headphones);
+        assert!(matches!(change(phones, &["space", "3"]), Change::To(s) if s.space == 3));
+        assert!(matches!(change(Settings { kick: 4, ..phones }, &["reset"]), Change::To(s) if s == phones));
         for wrong in [&["kick", "11"][..], &["kick", "-1"], &["eq", "x"], &["band", "150", "13"], &["sing"], &["kick"]]
         {
             assert_eq!(get(wrong), None, "{wrong:?}");

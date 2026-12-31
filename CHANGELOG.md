@@ -2,6 +2,22 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Added
+
+- An equalizer for headphones, Bluetooth speakers and every other output, each with settings of its own. The window and the command follow the output that plays. A new output is left alone until you set it up, and starts flat.
+- Space: on headphones the sound leaves your head and comes from in front of you, on speakers it gets wider.
+- Music, Film and Podcast in a version for headphones and speakers.
+- `boomlet setup`, `boomlet remove` and `boomlet space`.
+
+### Changed
+
+- On another computer Boomlet is now an equalizer for what is there, instead of refusing to work.
+- An effect that is turned off stays off when the service that holds it starts again.
+
+The sound of the laptop's speaker is the same, sample by sample.
+
 ## [0.1.4] - 2026-12-29
 
 ### Changed

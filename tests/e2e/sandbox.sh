@@ -30,8 +30,20 @@ wireplumber.profiles = {
 }
 CONF
 
+# Stands in for systemd: starts the service that holds the effects again, and nothing else.
+mkdir "$dir/bin"
+cat > "$dir/bin/systemctl" <<'SH'
+#!/bin/bash
+[ "$*" = "--user restart filter-chain.service" ] || exit 0
+[ -f "$BOOMLET_SANDBOX/effect.pid" ] && kill "$(cat "$BOOMLET_SANDBOX/effect.pid")" 2>/dev/null
+pipewire -c filter-chain.conf >> "$BOOMLET_SANDBOX/effect.log" 2>&1 & echo $! > "$BOOMLET_SANDBOX/effect.pid"
+SH
+chmod +x "$dir/bin/systemctl"
+export PATH=$dir/bin:$PATH
+
 pids=()
 cleanup() {
+    [ -f "$dir/effect.pid" ] && pids+=("$(cat "$dir/effect.pid")")
     kill "${pids[@]}" 2>/dev/null || true
     wait "${pids[@]}" 2>/dev/null || true
     [ -n "${BOOMLET_KEEP:-}" ] && echo "kept $dir" || rm -rf "$dir"
@@ -43,6 +55,8 @@ export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 start pipewire
 for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break; sleep 0.1; done
 start wireplumber
+# The speaker is the usual output of a laptop with nothing plugged in. Boomlet works on the output that plays.
+[ "${BOOMLET_SINKS:-Speaker}" = Headphones ] || for _ in $(seq 50); do pw-metadata -n default 0 default.audio.sink 2>/dev/null | grep -q Speaker__sink && break; sleep 0.1; done
 # BOOMLET_BIN writes the effect's file and the effect starts, as at login. BOOMLET_CONF uses a ready file instead.
 effect=$XDG_CONFIG_HOME/pipewire/filter-chain.conf.d/speaker-nendang.conf
 if [ -n "${BOOMLET_CONF:-}" ]; then cp "$BOOMLET_CONF" "$effect"
@@ -55,7 +69,5 @@ if [ -f "$effect" ]; then
     ready=speaker_nendang.input:playback_FL
 fi
 for _ in $(seq 50); do pw-link -i 2>/dev/null | grep -q "$ready" && break; sleep 0.1; done
-# The speaker is the usual output of a laptop with nothing plugged in.
-[ "${BOOMLET_SINKS:-Speaker}" = Headphones ] || for _ in $(seq 50); do pw-metadata -n default 0 default.audio.sink 2>/dev/null | grep -q Speaker__sink && break; sleep 0.1; done
 sleep 0.5
 "$@"

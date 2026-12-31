@@ -29,8 +29,8 @@ Depends:
  wireplumber (>= 0.5),
 Description: speaker tuning for the MSI Prestige 16 AI+
  Boomlet makes the speaker of this laptop sound rounder and clearer on
- Linux. It shapes the sound of every app with PipeWire's own filters and
- leaves headphones and other outputs alone.
+ Linux. It shapes the sound of every app with PipeWire's own filters.
+ Headphones and speakers you connect get a sound of their own.
  .
  It has presets made for music, films and podcasts on this speaker, a
  six-band equalizer to drag on a live graph, controls for kick, treble

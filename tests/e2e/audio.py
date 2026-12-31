@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Sound tests, run inside sandbox.sh: what the speaker stand-in receives is measured, not assumed.
 
-  audio.py BOOMLET [baseline|identical|live|switch ...]
+  audio.py BOOMLET [baseline|identical|live|switch|outside|moving ...]
 """
 import json, os, subprocess, sys, tempfile, time, warnings
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, correlate, sosfiltfilt
+from outputs import BOX, PHONES, PODS, SPEAKER, choose, connect, disconnect, effect_of
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 KERAS = os.path.join(HERE, "../../legacy/alat-uji/keras.py")
-CARD = "alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__"
-SPEAKER, PHONES, SR = CARD + "Speaker__sink", CARD + "Headphones__sink", 48000
+SR = 48000
 BOOMLET = os.path.abspath(sys.argv[1])
+EFFECT = os.environ["XDG_CONFIG_HOME"] + "/pipewire/filter-chain.conf.d/speaker-nendang.conf"
 TMP = tempfile.mkdtemp(dir=os.environ["BOOMLET_SANDBOX"])
 failures = []
 
@@ -59,9 +60,9 @@ class Recorder:
         return wavfile.read(self.path)[1].astype(float)
 
 
-def write(name, x):
+def write(name, x, right=None):
     path = os.path.join(TMP, name + ".wav")
-    wavfile.write(path, SR, np.stack([x, x], 1).astype("f4"))
+    wavfile.write(path, SR, np.stack([x, x if right is None else right], 1).astype("f4"))
     return path
 
 
@@ -171,7 +172,7 @@ def live():
 
 
 def switch():
-    """Off means untouched, and headphones never pass through the effect."""
+    """Off means untouched, and headphones that are not set up never pass through an effect."""
     t = np.arange(SR * 4) / SR
     x = 0.1 * np.sin(2 * np.pi * 150 * t)
     src = write("low", x)
@@ -194,22 +195,159 @@ def switch():
     first = int(np.flatnonzero(abs(x) > 0.001)[0])
     check(abs(y[:2 * SR] - x[first:first + 2 * SR]).max() < 1e-6, f"off: the sound is untouched ({gain:+.3f} dB)")
     sh(BOOMLET, "on")
-    ids = {(o.get("info") or {}).get("props", {}).get("node.name"): o["id"] for o in json.loads(sh("pw-dump")) if o.get("info")}
-    sh("wpctl", "set-default", str(ids[PHONES]))
+    choose(PHONES)
     time.sleep(0.5)
-    check("Headphones" in sh(BOOMLET, "status"), "with headphones the status says where the sound goes")
+    check("not set up | Headphones" in sh(BOOMLET, "status"), "with headphones the status says where the sound goes")
+    before = open(EFFECT).read()
+    sh(BOOMLET, "kick", "9", want=1)
+    check(open(EFFECT).read() == before, "and a change is refused: it does not reach the speaker behind your back")
     _, gain = play_to(PHONES, "rec_phones")
     check(abs(gain) < 0.01, f"headphones: the sound is untouched ({gain:+.3f} dB)")
     # Back to the speaker in the middle of a song.
     rec, play = Recorder(SPEAKER, "rec_back"), subprocess.Popen(["pw-play", src])
     time.sleep(1.5)
-    sh("wpctl", "set-default", str(ids[SPEAKER]))
+    choose(SPEAKER)
     play.wait()
     y = rec.stop()[:, 0]
     on = np.flatnonzero(abs(y) > 0.001)
     check(len(on) > SR and "Headphones" not in sh(BOOMLET, "status"), "back on the speaker, the song goes on through the effect")
 
 
-for name in sys.argv[2:] or ["baseline", "identical", "live", "switch"]:
+def outside():
+    """Headphones and speakers: flat is untouched, bass and space do what they say, loud sound stays whole."""
+    choose(PHONES)
+    time.sleep(0.5)
+    sh(BOOMLET, "setup")
+    check("on | Headphones | Flat" in sh(BOOMLET, "status"), "headphones: set up, and flat to begin with")
+
+    def play(left, right, name):
+        src = write(name, left, right)
+        rec = Recorder(PHONES, f"rec_{name}{len(os.listdir(TMP))}")
+        sh("pw-play", src)
+        return rec.stop()
+    noise = np.random.default_rng(1).standard_normal((SR * 4, 2)) * 0.25
+    noise[[0, -1]] = 0.5                                     # marks both ends
+    loud = np.clip(noise * 3, -1, 1)
+
+    def difference():
+        y = play(loud[:, 0], loud[:, 1], "loud")
+        a, b = align(loud[:, 0], y[:, 0])
+        end = len(a) - SR // 20                              # the effect is 10 ms late, and the recording ends with the song
+        return db(abs(a - b)[:end].max()) if end > SR * 3 else 0.0
+    off, tries = steady(difference, lambda off: off < -100)
+    check(off < -100, f"flat: full-scale noise comes out as it went in, the largest difference is {off:.0f} dB{tries}")
+
+    def level(y, low, high):
+        """Loudness of a range, in dB, for each side."""
+        on = np.flatnonzero(abs(y).max(1) > 1e-4)[0]
+        band = sosfiltfilt(butter(4, [low, high], "band", fs=SR, output="sos"), y[on + SR // 2:on + SR * 3], axis=0)
+        return [db(np.sqrt((side ** 2).mean())) for side in band.T]
+    quiet = noise * 0.3
+    silence = np.zeros(len(quiet))
+    plain = level(play(quiet[:, 0], quiet[:, 1], "plain"), 50, 100)
+    sh(BOOMLET, "bass", "5")
+    more = level(play(quiet[:, 0], quiet[:, 1], "bass"), 50, 100)[0] - plain[0]
+    # 4 dB more deep bass, less the 1.2 dB everything is turned down to make room for it.
+    check(1.5 < more < 3.5, f"bass 5 adds {more:.1f} dB below 100 Hz")
+    sh(BOOMLET, "reset")
+
+    # Only the left side plays. On headphones the right ear hears its bass a little later; on speakers it gets the
+    # opposite, which is what makes the sound wider.
+    sh(BOOMLET, "space", "6")
+    y = play(quiet[:, 0], silence, "cross")
+    low, high = level(y, 100, 400), level(y, 5000, 12000)
+    check(6 < low[0] - low[1] < 14, f"headphones, space 6: the bass of one side reaches the other ear {low[0] - low[1]:.0f} dB quieter")
+    check(high[0] - high[1] > 20, f"and the treble stays where it is ({high[0] - high[1]:.0f} dB apart)")
+    same = [level(play(quiet[:, 0], quiet[:, 0], n), 60, 180)[0] for n in ("mid",)][0]
+    sh(BOOMLET, "space", "0")
+    off = same - level(play(quiet[:, 0], quiet[:, 0], "mid0"), 60, 180)[0]
+    check(abs(off) < 1, f"a voice in the middle keeps its body ({off:+.1f} dB)")
+
+    # Everything at the top, and a song as loud as they come: no sample may leave the range.
+    for control in ("kick", "treble", "bass", "space"):
+        sh(BOOMLET, control, "10")
+    sh(BOOMLET, "band", "60", "12")
+    y = play(loud[:, 0], loud[:, 1], "most")
+    check(abs(y).max() <= 1, f"everything turned up: the loudest sample is {db(abs(y).max()):.1f} dB")
+
+    # From flat, where sound goes around the filters, to other sounds and back. The song here is one low tone, so
+    # whatever is bright is a click.
+    src = write("tone", 0.3 * np.sin(2 * np.pi * 110 * np.arange(SR * 4) / SR))
+
+    def click():
+        sh(BOOMLET, "preset", "flat")
+        rec, p = Recorder(PHONES, f"rec_tone{len(os.listdir(TMP))}"), subprocess.Popen(["pw-play", src])
+        time.sleep(1)
+        for step in (["band", "150", "3"], ["preset", "flat"], ["preset", "film"], ["preset", "music"], ["preset", "flat"]):
+            sh(BOOMLET, *step)
+            time.sleep(0.1)
+        p.wait()
+        y = rec.stop()[:, 0]
+        on = np.flatnonzero(abs(y) > 1e-3)
+        bright = sosfiltfilt(butter(4, 3000, "high", fs=SR, output="sos"), y)
+        return db(abs(bright[on[0] + SR // 4:on[-1] - SR // 4]).max())
+    peak, tries = steady(click, lambda peak: peak < -45)
+    check(peak < -45, f"from flat to other sounds and back: the sharpest click is {peak:.0f} dB{tries}")
+
+
+def moving():
+    """Outputs that come and go in the middle of a song, each with its own sound."""
+    subprocess.run([sys.executable, "-I", KERAS, "buat", os.path.join(TMP, "song.wav")], check=True)
+    sh(BOOMLET, "preset", "film")
+    laptop = open(EFFECT).read()
+    player = subprocess.Popen(["sh", "-c", 'while :; do pw-play "$0"; done', os.path.join(TMP, "song.wav")], start_new_session=True)
+
+    def shaped_by():
+        """Which effect the song goes through, read from the links."""
+        lines, to = sh("pw-link", "-l").splitlines(), []
+        for i, line in enumerate(lines):
+            if line.strip() == "pw-play:output_FL":
+                for link in lines[i + 1:]:
+                    if "|->" not in link:
+                        break
+                    to.append(link.split("|->")[1].strip().split(":playback")[0])
+        return to
+    time.sleep(1)
+    check(shaped_by() == ["speaker_nendang.input"], "on the laptop the song goes through the laptop's effect")
+    for name, called, setup in ((PODS, "AirPods Pro", ["preset", "music"]), (BOX, 'Box \\"4\\"', ["bass", "3"])):
+        plain = called.replace("\\", "")
+        connect(name, called)
+        time.sleep(1)
+        check(shaped_by() == [name], f"{plain} connected: the song goes straight to it")
+        sh(BOOMLET, "setup")
+        sh(BOOMLET, *setup)
+        time.sleep(1)
+        check(len(shaped_by()) == 1 and shaped_by()[0].startswith("boomlet_"), f"{plain} set up: the song goes through an effect of its own")
+    pods, box = effect_of("AirPods Pro"), effect_of('Box "4"')
+    check(pods and box and pods["eq1L:Gain"] + pods.get("eq1Lb:Gain", 0) != 0 and 2.4 in (round(box["fullL:Gain"], 2), round(box["fullLb:Gain"], 2)), "both effects are loaded, each with its own settings")
+    check("speakers" in "".join(l for l in sh("cat", *conf_files()).splitlines(True) if "setelan" in l), "a Bluetooth speaker is known as a speaker")
+    choose(PODS)
+    time.sleep(1)
+    check("on | AirPods Pro | Music" in sh(BOOMLET, "status"), "back on the AirPods: their sound is as it was left")
+    sh(BOOMLET, "off")
+    sh(BOOMLET, "setup")
+    check("off" in sh(BOOMLET, "status"), "an effect that is off stays off when the service starts again")
+    sh(BOOMLET, "on")
+    disconnect(PODS)
+    choose(SPEAKER)
+    time.sleep(1.5)
+    check(shaped_by() == ["speaker_nendang.input"] and "Film" in sh(BOOMLET, "status"), "the AirPods are gone: the laptop plays with its own sound")
+    connect(PODS, "AirPods Pro")
+    time.sleep(1.5)
+    check(shaped_by()[0].startswith("boomlet_"), "the AirPods are back: they go through their effect by themselves")
+    sh(BOOMLET, "remove")
+    time.sleep(0.5)
+    check(shaped_by() == [PODS] and "not set up" in sh(BOOMLET, "status"), "removed: the song goes straight to them again")
+    check(open(EFFECT).read() == laptop, "none of this touched the laptop's own file")
+    os.killpg(player.pid, 15)
+    player.wait()
+
+
+def conf_files():
+    folder = os.path.dirname(EFFECT)
+    return [os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("boomlet_")]
+
+
+for name in sys.argv[2:] or ["baseline", "identical", "live", "switch", "outside", "moving"]:
     globals()[name]()
 sys.exit(1 if failures else 0)

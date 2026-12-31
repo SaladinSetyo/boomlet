@@ -1,5 +1,6 @@
 //! Everything slow, on its own thread: talking to PipeWire and writing the settings file.
 
+use boomlet::device::Device;
 use boomlet::pipewire::{self, Error, Status};
 use boomlet::settings::Settings;
 use boomlet::spectrum;
@@ -9,10 +10,12 @@ use std::thread::{spawn, JoinHandle};
 use std::time::{Duration, Instant};
 
 pub enum Job {
-    Apply(Settings),
-    Enable(bool),
-    /// Sets the effect up if needed, and starts it.
-    Start,
+    Apply(Device, Settings),
+    Enable(Device, bool),
+    /// Sets the effect up with these settings if it is new, and starts it.
+    Start(Device, Settings),
+    /// Takes the effect away from an output.
+    Forget(Device),
     /// Whether the window can be seen; nobody needs a fresh status otherwise.
     Watch(bool),
     Quit,
@@ -61,25 +64,30 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
     };
     let look = || match pipewire::status() {
         Ok(status) => {
-            if status.meter_cut_off {
-                spectrum::connect();
-            }
+            spectrum::mend(&status);
             tell(Event::Status(status));
         }
         Err(_) => tell(Event::Lost),
     };
-    let save = |unsaved: &mut Option<(Settings, Instant)>| {
-        if let Some((settings, _)) = unsaved.take() {
-            if let Err(error) = store::save(&settings) {
+    let save = |unsaved: &mut Option<(Device, Settings, Instant)>| {
+        if let Some((device, settings, _)) = unsaved.take() {
+            if let Err(error) = store::save(&device, &settings) {
                 tell(Event::Failed(error));
             }
         }
     };
-    let mut unsaved: Option<(Settings, Instant)> = None;
+    let restart = |ready: Result<(), Error>| {
+        if let Err(error) = ready.and_then(|()| pipewire::start_service()) {
+            tell(Event::Failed(error));
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        look();
+    };
+    let mut unsaved: Option<(Device, Settings, Instant)> = None;
     let (mut watching, mut looked) = (true, Instant::now());
     look();
     loop {
-        let wait = unsaved.as_ref().map_or(LOOK_EVERY, |(_, at)| SAVE_AFTER.saturating_sub(at.elapsed()));
+        let wait = unsaved.as_ref().map_or(LOOK_EVERY, |(.., at)| SAVE_AFTER.saturating_sub(at.elapsed()));
         let first = match queue.recv_timeout(wait) {
             Ok(job) => Some(job),
             Err(RecvTimeoutError::Timeout) => None,
@@ -89,24 +97,24 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         let (mut newest, mut quit) = (None, false);
         for job in first.into_iter().chain(queue.try_iter()) {
             match job {
-                Job::Apply(settings) => newest = Some(settings),
-                Job::Enable(on) => {
-                    let done =
-                        pipewire::status().and_then(|s| pipewire::set_enabled(s.node.ok_or(Error::NotLoaded)?, on));
-                    if let Err(error) = done {
+                Job::Apply(device, settings) => newest = Some((device, settings)),
+                Job::Enable(device, on) => {
+                    if let Err(error) = pipewire::effect(&device).and_then(|e| pipewire::set_enabled(e.node, on)) {
                         tell(Event::Failed(error));
                     }
                     tell(Event::Switched);
                     look();
                 }
-                Job::Start => {
-                    let known = store::load();
-                    let ready = if known.is_some() { Ok(()) } else { store::save(&Settings::default()) };
-                    if let Err(error) = ready.and_then(|()| pipewire::start_service()) {
-                        tell(Event::Failed(error));
-                    }
-                    std::thread::sleep(Duration::from_millis(800));
-                    look();
+                Job::Start(device, settings) => {
+                    save(&mut unsaved);
+                    let known = store::load(&device).is_some();
+                    restart(if known { Ok(()) } else { store::save(&device, &settings) });
+                }
+                Job::Forget(device) => {
+                    // What was changed a moment ago must not bring the file back.
+                    unsaved = unsaved.filter(|(changed, ..)| changed.sink != device.sink);
+                    newest = newest.filter(|(changed, _)| changed.sink != device.sink);
+                    restart(store::forget(&device));
                 }
                 Job::Watch(on) => {
                     if on && !watching {
@@ -117,16 +125,23 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                 Job::Quit => quit = true,
             }
         }
-        if let Some(settings) = newest {
-            unsaved = Some((settings, Instant::now()));
-            match pipewire::status().map(|status| pipewire::apply(&status, &settings)) {
+        if let Some((device, settings)) = newest {
+            // Sound moved to another output right after a change: that change is saved first.
+            if unsaved.as_ref().is_some_and(|(changed, ..)| changed.sink != device.sink) {
+                save(&mut unsaved);
+            }
+            // The wait before saving starts here, however long PipeWire takes. A late save could undo a newer change that
+            // the terminal has made in the meantime.
+            let changed = Instant::now();
+            match pipewire::effect(&device).map(|effect| pipewire::apply(&effect, &settings)) {
                 // Not running is shown in the window already, and the change is still saved for when it is.
-                Ok(Ok(()) | Err(Error::NotLoaded)) => {}
+                Ok(Ok(())) | Err(Error::NotLoaded) => {}
                 Ok(Err(error)) => tell(Event::Failed(error)),
                 Err(_) => tell(Event::Lost),
             }
+            unsaved = Some((device, settings, changed));
         }
-        if quit || unsaved.as_ref().is_some_and(|(_, at)| at.elapsed() >= SAVE_AFTER) {
+        if quit || unsaved.as_ref().is_some_and(|(.., at)| at.elapsed() >= SAVE_AFTER) {
             save(&mut unsaved);
         }
         if quit {

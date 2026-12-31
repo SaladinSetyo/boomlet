@@ -23,7 +23,7 @@ finish() {                                                   # wait for everythi
 # The sound tests compare sample by sample and need an even flow. On a small computer they run one after another, before
 # the window tests, which keep a processor busy with drawing.
 small=$([ "$(nproc)" -lt 8 ] && echo yes || true)
-for test in baseline identical live switch; do
+for test in baseline identical live switch outside moving; do
     run "sound-$test" "$here/sandbox.sh" python3 "$here/audio.py" "$BOOMLET_BIN" "$test"
     [ -n "$small" ] && finish
 done

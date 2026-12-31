@@ -1,5 +1,6 @@
 //! Translations, through the C library's gettext.
 
+use boomlet::device::Device;
 use boomlet::preset::BuiltIn;
 pub use gettextrs::gettext;
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, LocaleCategory};
@@ -18,6 +19,15 @@ pub fn start() {
 /// Translates `text`, then puts `value` where it says `{}`.
 pub fn fill(text: &str, value: &str) -> String {
     gettext(text).replace("{}", value)
+}
+
+/// The name of an output as people see it.
+pub fn device_name(device: &Device) -> String {
+    if device.is_laptop() {
+        gettext("Laptop Speaker")
+    } else {
+        device.label.clone()
+    }
 }
 
 /// The name of a built-in preset as the window shows it.

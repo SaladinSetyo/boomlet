@@ -1,5 +1,6 @@
 //! The settings a person can change, and how they become filter controls.
 
+use crate::device::Kind;
 use serde::Deserialize;
 use std::fmt::Write;
 
@@ -43,23 +44,31 @@ const MUSIC_HIGHEST: f64 = 9.72;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
+    /// What these settings are for; it decides which filters there are and what the levels do.
+    pub kind: Kind,
     pub kick: u8,
     pub treble: u8,
     pub bass: u8,
+    /// How wide the sound is, or on headphones how far in front of you. The laptop's own speaker has none.
+    pub space: u8,
     /// Off makes the six bands neutral without forgetting them.
     pub eq: bool,
     pub gains: Gains,
 }
 
+/// The Music preset of the laptop's speaker.
 impl Default for Settings {
     fn default() -> Self {
-        Self { kick: 7, treble: 4, bass: 5, eq: true, gains: MUSIC_GAINS }
+        Self { kind: Kind::Laptop, kick: 7, treble: 4, bass: 5, space: 0, eq: true, gains: MUSIC_GAINS }
     }
 }
 
-/// What the settings line may hold. Files written before Boomlet have no `bands`.
+/// What the settings line may hold. Files written before Boomlet have no `bands`, and only outputs other than the laptop's
+/// speaker have a `kind` and `space`.
 #[derive(Deserialize)]
 struct Line {
+    kind: Option<String>,
+    space: Option<f64>,
     kick: Option<f64>,
     treble: Option<f64>,
     bass: Option<f64>,
@@ -68,6 +77,14 @@ struct Line {
 }
 
 impl Settings {
+    /// The sound as it is: for the laptop's speaker its Music preset, for anything else no change at all.
+    pub fn start(kind: Kind) -> Self {
+        match kind {
+            Kind::Laptop => Self::default(),
+            _ => Self { kind, kick: 0, treble: 0, bass: 0, space: 0, eq: true, gains: [0.0; BAND_COUNT] },
+        }
+    }
+
     /// The gains that are heard: all zero while the equalizer is off.
     pub fn heard_gains(&self) -> Gains {
         if self.eq {
@@ -80,24 +97,28 @@ impl Settings {
     /// Two settings that sound the same are the same to a person, whatever an equalizer that is off remembers.
     pub fn sounds_like(&self, other: &Self) -> bool {
         let close = self.heard_gains().iter().zip(other.heard_gains()).all(|(a, b)| (a - b).abs() < 0.005);
-        close && (self.kick, self.treble, self.bass) == (other.kick, other.treble, other.bass)
+        let levels = |s: &Self| (s.kick, s.treble, s.bass, s.space);
+        close && levels(self) == levels(other) && self.kind.shares_presets_with(other.kind)
     }
 
     /// Reads the JSON of a settings line. Values out of range are brought back into it.
     pub fn from_json(text: &str) -> Option<Self> {
         let line: Line = serde_json::from_str(text).ok()?;
-        let base = Self::default();
+        let kind = line.kind.as_deref().and_then(Kind::from_key).unwrap_or(Kind::Laptop);
+        let base = Self::start(kind);
         let level = |v: Option<f64>, or: u8| v.map_or(or, |v| v.clamp(0.0, f64::from(LEVEL_MAX)).round() as u8);
-        let mut gains = MUSIC_GAINS;
+        let mut gains = base.gains;
         if let Some(bands) = line.bands.filter(|b| b.len() == BAND_COUNT) {
             for (gain, value) in gains.iter_mut().zip(bands) {
                 *gain = tidy_gain(value);
             }
         }
         Some(Self {
+            kind,
             kick: level(line.kick, base.kick),
             treble: level(line.treble, base.treble),
             bass: level(line.bass, base.bass),
+            space: if kind == Kind::Laptop { 0 } else { level(line.space, base.space) },
             eq: line.eq.unwrap_or(false),
             gains,
         })
@@ -110,7 +131,10 @@ impl Settings {
             "{{\"kick\": {}, \"treble\": {}, \"bass\": {}, \"eq\": {}",
             self.kick, self.treble, self.bass, self.eq
         );
-        if self.gains != MUSIC_GAINS {
+        if self.kind != Kind::Laptop {
+            let _ = write!(out, ", \"kind\": \"{}\", \"space\": {}", self.kind.key(), self.space);
+        }
+        if self.gains != Self::start(self.kind).gains {
             let list: Vec<String> = self.gains.iter().map(|g| format!("{g:?}")).collect();
             let _ = write!(out, ", \"bands\": [{}]", list.join(", "));
         }
@@ -122,7 +146,11 @@ impl Settings {
     /// the volume jump. For Music it is exactly the original -3.6 dB.
     pub fn pregain(&self) -> f64 {
         let highest = self.heard_gains().into_iter().fold(0.0, f64::max);
-        MUSIC_PREGAIN * (highest / MUSIC_HIGHEST)
+        match self.kind {
+            Kind::Laptop => MUSIC_PREGAIN * (highest / MUSIC_HIGHEST),
+            // Good headphones and speakers show it when a limiter works, so more room is left for what is turned up.
+            _ => -(0.6 * highest + 0.3 * BASS_DB * f64::from(self.bass)),
+        }
     }
 
     /// The controls of the equalizer, for one of its two paths (see `chain`), as `node:Control` and value.
@@ -134,12 +162,42 @@ impl Settings {
             for (i, gain) in self.heard_gains().into_iter().enumerate() {
                 out.push((format!("eq{}{c}{}:Gain", i + 1, path.tag()), round4(gain)));
             }
+            if self.kind != Kind::Laptop {
+                for (name, gain) in self.outside_tone() {
+                    out.push((format!("{name}{c}{}:Gain", path.tag()), round4(gain)));
+                }
+            }
         }
         out
     }
 
-    /// The controls of the kick, treble and bass levels.
+    /// Whether an output other than the laptop's speaker is left exactly as it is.
+    pub fn is_untouched(&self) -> bool {
+        let levels = [self.kick, self.treble, self.bass, self.space];
+        self.kind != Kind::Laptop && levels == [0; 4] && self.heard_gains() == [0.0; BAND_COUNT]
+    }
+
+    /// The control that chooses which path is heard. On the laptop's speaker it is a mixer that is moved step by step; on
+    /// other outputs one gain that glides by itself.
+    pub fn path_controls(&self, path: Path) -> Vec<(String, f64)> {
+        let second = path == Path::B;
+        if self.kind != Kind::Laptop {
+            return vec![("pick:Add".to_owned(), if second { FULL } else { 0.0 })];
+        }
+        let (a, b) = if second { (0.0, 1.0) } else { (1.0, 0.0) };
+        ['L', 'R'].iter().flat_map(|c| [(format!("swap{c}:Gain 1"), a), (format!("swap{c}:Gain 2"), b)]).collect()
+    }
+
+    /// The controls of the kick, treble, bass and space levels.
     pub fn level_controls(&self) -> Vec<(String, f64)> {
+        let mut out = if self.kind == Kind::Laptop { self.laptop_levels() } else { self.outside_levels() };
+        for (_, value) in &mut out {
+            *value = round4(*value);
+        }
+        out
+    }
+
+    fn laptop_levels(&self) -> Vec<(String, f64)> {
         let (k, t, b) = (f64::from(self.kick), f64::from(self.treble), f64::from(self.bass));
         let mut out = vec![
             ("kickgain:Min".to_owned(), 1.0 - 0.07 * k),
@@ -152,12 +210,39 @@ impl Settings {
             out.push((format!("pres{c}:Gain"), 0.35 * k + 0.25 * t));
             out.push((format!("air{c}:Gain"), 1.1 * t));
         }
-        for (_, value) in &mut out {
-            *value = round4(*value);
-        }
         out
     }
+
+    /// Bass and treble of an output other than the laptop's speaker. They are filters inside the two paths, so they
+    /// change as smoothly as the bands do.
+    fn outside_tone(&self) -> [(&'static str, f64); 3] {
+        let (k, t, b) = (f64::from(self.kick), f64::from(self.treble), f64::from(self.bass));
+        [("full", BASS_DB * b), ("pres", 0.15 * k + 0.2 * t), ("air", 0.8 * t)]
+    }
+
+    /// How much of each part is heard. These are gains that glide to a new value; everything at 0 leaves the sound as
+    /// it is.
+    fn outside_levels(&self) -> Vec<(String, f64)> {
+        let (k, t, s) = (f64::from(self.kick), f64::from(self.treble), f64::from(self.space));
+        let (worn, apart) = if self.kind == Kind::Headphones { (s, 0.0) } else { (0.0, s) };
+        let parts = [
+            ("shaped", if self.is_untouched() { 0.0 } else { FULL }),
+            ("kick", 0.1 * k),
+            ("snap", 0.05 * (k + t)),
+            ("cross", 0.045 * worn),
+            ("room", 0.02 * worn),
+            ("wide", 0.05 * apart),
+        ];
+        parts.iter().map(|(name, value)| (format!("{name}:Add"), *value)).collect()
+    }
 }
+
+/// Fully open, for a gain that glides. It is a little over 1 because the filter that smooths it is not exact; the chain
+/// stops it at 1.
+const FULL: f64 = 1.05;
+
+/// What one step of Bass adds below 200 Hz on outputs other than the laptop's speaker, in dB.
+const BASS_DB: f64 = 0.8;
 
 /// The equalizer exists twice so it can change without a click; one path is heard at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,6 +300,39 @@ mod tests {
     fn bands_survive_a_round_trip() {
         let s = Settings { gains: [0.0, 6.0, 3.5, -0.5, 4.5, 3.0], kick: 1, ..Settings::default() };
         assert_eq!(Settings::from_json(&s.to_json()), Some(s));
+    }
+
+    #[test]
+    fn other_outputs_say_what_they_are() {
+        let s = Settings { space: 4, kick: 2, gains: [1.0; 6], ..Settings::start(Kind::Headphones) };
+        assert_eq!(Settings::from_json(&s.to_json()), Some(s));
+        assert!(s.to_json().contains(r#""kind": "headphones", "space": 4"#));
+        let plain = Settings::from_json(r#"{"kind": "speakers", "eq": true}"#).unwrap();
+        assert_eq!(plain, Settings::start(Kind::Speakers));
+        // A laptop has no space, whatever a file says.
+        assert_eq!(Settings::from_json(r#"{"space": 9, "eq": true}"#), Some(Settings::default()));
+    }
+
+    #[test]
+    fn a_start_on_another_output_changes_nothing() {
+        for kind in [Kind::Headphones, Kind::Speakers] {
+            let s = Settings::start(kind);
+            assert_eq!(s.pregain(), 0.0);
+            for (name, value) in s.level_controls() {
+                assert_eq!(value, 0.0, "{name}");
+            }
+            for (name, value) in s.eq_controls(Path::A) {
+                assert_eq!(value, if name.contains("Mult") { 1.0 } else { 0.0 }, "{name}");
+            }
+            assert!(s.is_untouched());
+        }
+    }
+
+    #[test]
+    fn presets_of_the_laptop_never_match_another_output() {
+        let laptop = Settings { kick: 0, treble: 0, bass: 0, gains: [0.0; 6], ..Settings::default() };
+        assert!(!laptop.sounds_like(&Settings::start(Kind::Headphones)));
+        assert!(Settings::start(Kind::Speakers).sounds_like(&Settings::start(Kind::Headphones)));
     }
 
     #[test]

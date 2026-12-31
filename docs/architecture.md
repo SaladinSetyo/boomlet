@@ -7,15 +7,17 @@ flowchart LR
     apps[Every app] --> effect
     subgraph pipewire [PipeWire]
         effect[Filter chain<br>speaker_nendang] --> speaker[Laptop speaker]
-        other[Headphones, HDMI]
+        own[Filter chain<br>boomlet_1a2b3c4d] --> other[Headphones, Bluetooth, HDMI]
     end
-    apps -.->|when another output is chosen| other
+    apps -->|when another output is chosen| own
     window[Window] --> engine
     command[boomlet command] --> engine
-    engine[Engine] -->|writes at rest, read at login| file[(speaker-nendang.conf)]
+    engine[Engine] -->|writes at rest, read at login| file[(One file for each output)]
     engine -->|pw-cli, live controls| effect
+    engine -->|pw-cli| own
     file --> effect
-    speaker -.->|pw-record, levels only| window
+    file --> own
+    speaker & other -.->|pw-record, levels only| window
 ```
 
 ## Parts
@@ -23,7 +25,8 @@ flowchart LR
 | File | Job |
 |---|---|
 | `src/settings.rs` | The settings, their limits, and the filter controls they become |
-| `src/chain.rs` | Writes the filter-chain file |
+| `src/device.rs` | What an output is: the laptop's speaker, headphones or speakers |
+| `src/chain.rs` | Writes the filter-chain files, one kind for the laptop's speaker and one for everything else |
 | `src/pipewire.rs` | Reads PipeWire's state and changes controls, through `pw-dump`, `pw-cli` and `pw-metadata` |
 | `src/store.rs` | Reads and writes files, whole or not at all |
 | `src/preset.rs` | Built-in and saved presets |
@@ -34,21 +37,27 @@ flowchart LR
 
 ## Decisions
 
-**One source of truth.** The current settings are a comment line in the filter-chain file itself. PipeWire loads that file at login, so what is saved and what is heard cannot differ. The window and the command both go through `store` and `pipewire`; the window watches the file and follows what the command changes. Saved presets are a separate list and never decide what plays.
+**One source of truth.** The current settings of an output are a comment line in its filter-chain file. PipeWire loads that file at login, so what is saved and what is heard cannot differ. The window and the command both go through `store` and `pipewire`; the window watches the file and follows what the command changes. Saved presets are a separate list and never decide what plays.
 
 **PipeWire's command line tools instead of its library.** Every system that can run the effect already has them, a change takes about 10 ms, and the package needs no C bindings. The cost is a few short-lived processes while a slider moves.
 
-**A smart filter instead of a virtual output.** WirePlumber places the effect in front of the speaker and nowhere else. The person never has to choose a special output, and headphones are left alone without any code in Boomlet.
+**A smart filter instead of a virtual output.** WirePlumber places the effect in front of the speaker and nowhere else. The person never has to choose a special output.
+
+**One effect for each output, and no program in the background.** Every output that has been set up has a file, and with it a smart filter that waits for exactly that output, by PipeWire's name for it. WirePlumber puts it in place when the output appears and takes it away when it goes. So the right sound is there while Boomlet is closed. One filter that is sent from output to output would need a program that always runs. The price is that the service has to read a new file once, which pauses the sound for about a second; that is why setting up an output is a button and not something that just happens. An effect that waits costs nothing.
+
+**A new output is left alone.** Until it is set up it plays untouched, and once it is, it starts flat. Good headphones do not need what a small speaker needs, and nobody asked for it.
+
+**Names.** The effect of another output is called `boomlet_` and eight digits made from the output's name. The output's own name is not in it, because other programs look for that name to find the real one. Headphones are told from speakers by what the device says about itself; when that is wrong, the menu under its name puts it right.
 
 **Two equalizer paths.** See [sound-engine.md](sound-engine.md#changing-without-a-click).
 
 **Off is not saved.** Turning the effect off is for comparing. PipeWire forgets it at logout, so the effect is on again at the next login.
 
-**The old names stay.** The file is called `speaker-nendang.conf` and the nodes `speaker_nendang` because the effect is older than the project. Renaming them would load the effect twice for anyone who has the old file.
+**The old names stay.** The laptop's file is called `speaker-nendang.conf` and the nodes `speaker_nendang` because the effect is older than the project. Renaming them would load the effect twice for anyone who has the old file.
 
 ## The live wave
 
-`pw-record` listens to the speaker output's monitor, after the effect. Boomlet links it by hand: a normal recording of this output would be routed around the effect. The stream is passive, so the speaker still goes to sleep when nothing plays. Its class ends in `/Internal`, so the desktop does not show it as an app that records. Only the last third of a second is kept, in memory.
+`pw-record` listens to the monitor of the output that plays, after the effect. When another output takes over, the links move there. Boomlet links it by hand: a normal recording of this output would be routed around the effect. The stream is passive, so the speaker still goes to sleep when nothing plays. Its class ends in `/Internal`, so the desktop does not show it as an app that records. Only the last third of a second is kept, in memory.
 
 **Even motion.** Sound arrives in blocks, usually every 21 ms, and the screen draws at its own pace. Showing each block when it lands makes the wave stutter. So the last bit of sound is a tape, and a play head (`PlayHead` in `src/spectrum.rs`) moves over it at an even speed, one block behind the newest sound. Every frame asks what is under the head at the moment that frame will be seen, and computes 128 levels from it.
 

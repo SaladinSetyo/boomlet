@@ -1,8 +1,10 @@
 # Sound engine
 
-Two channels at 48 kHz, about 3% of one CPU core. The chain was first written in Python and tuned by ear; that program is kept in [`legacy/`](../legacy) as the reference.
+There are two chains: one for the laptop's speaker, and one for [everything else](#headphones-and-speakers).
 
-## The chain
+## The chain of the laptop's speaker
+
+Two channels at 48 kHz, about 3% of one CPU core. It was first written in Python and tuned by ear; that program is kept in [`legacy/`](../legacy) as the reference.
 
 0. **Equalizer.** A turn-down, then six bands. Frequency and Q are fixed; only the gains move.
 
@@ -61,6 +63,39 @@ Music, measured with `legacy/alat-uji/keras.py`. `make e2e` fails when a number 
 | quiet | -24.4 dB | -20.2 dB | -0.4 dB |
 | normal | -15.3 dB | -13.7 dB | -0.3 dB |
 | very dense | -7.8 dB | -10.6 dB | -0.3 dB |
+
+## Headphones and speakers
+
+Other outputs have bass and treble of their own, so their chain has none of what only a small speaker needs: nothing is cut below 65 Hz, no bass is replaced by harmonics, and held bass is not held back. What it has:
+
+1. **The same six bands**, then bass (a shelf below 130 Hz), presence at 3600 Hz and air above 7000 Hz. All of it exists twice, as on the laptop, so every tone control changes without a click.
+2. **Kick and onsets**, found 10 ms ahead in the same way, but gentler.
+3. **Space**, made only from what differs between left and right, so a voice in the middle keeps its tone.
+   - *Headphones*: below 700 Hz a part of each side reaches the other ear 0.3 ms later, as it does from speakers in a room, with two quiet reflections for each ear (14 to 29 ms).
+   - *Speakers*: the difference is turned up above 250 Hz, up to twice. The bass stays in the middle, where a small box has its power.
+4. **A limiter** for both sides, and a softer ceiling than the laptop's, `y = x / (1 + x^8)^(1/8)`. Before it, the sound is turned down by 0.6 dB for each dB of the highest band and 0.24 dB for each step of bass.
+
+| Setting | What it changes |
+|---|---|
+| Kick `k` | hits by `0.1k` of what is found, at most +60% at 10; presence `0.15k` dB |
+| Treble `t` | air `0.8t` dB, presence `0.2t` dB; onsets with kick, `0.05 (k + t)` |
+| Bass `b` | `0.8b` dB |
+| Space `s` | headphones: crossfeed `0.045s`, reflections `0.02s`; speakers: difference `0.05s` |
+
+It takes about half again as much processor time as the laptop's chain, whatever the settings, and none while nothing plays.
+
+**Flat is untouched.** With everything at 0, sound goes around the filters and the limiter, and comes out as it went in, 10 ms later. `make e2e` compares full-scale noise sample by sample: the largest difference is -151 dB.
+
+**Gains that glide.** On the laptop a change fades over in steps, because the approved chain stays as it is. Here a gain is a slow signal inside the chain itself, which moves to its new value in about 20 ms. Going from Flat to a preset, where the two sounds differ in phase, was -28 dB of click in steps and is -70 dB now. It also takes one message to PipeWire instead of sixteen.
+
+| | 60 | 150 | 400 | 1k | 2.4k | 15k | Kick | Treble | Bass | Space |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Music | 2 | 1 | -0.5 | 0 | 1 | 2 | 3 | 2 | 3 | 3 |
+| Film | 2 | 0.5 | -0.5 | 0.5 | 2 | 1 | 2 | 2 | 4 | 6 |
+| Podcast | -4 | -1.5 | -0.5 | 1 | 2.5 | 0 | 0 | 1 | 0 | 2 |
+| Flat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+These are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
 
 ## Lessons
 
