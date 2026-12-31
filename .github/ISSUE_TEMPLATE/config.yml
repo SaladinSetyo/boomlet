@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/SaladinSetyo/boomlet/security/advisories/new
+    about: Report it privately, so it can be fixed before everyone knows.
+  - name: How it works
+    url: https://github.com/SaladinSetyo/boomlet#documentation
+    about: The documentation answers most questions about the sound and the settings.

@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work, or does not sound right
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for taking the time. Security problems belong in a [private report](https://github.com/SaladinSetyo/boomlet/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      placeholder: |
+        1. Play a song on ...
+        2. Open Boomlet and ...
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of boomlet --version and boomlet status
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: output
+    attributes:
+      label: What were you listening on?
+      options:
+        - The speaker of the MSI Prestige 16 AI+
+        - The speaker of another laptop
+        - Wired headphones
+        - Bluetooth headphones
+        - A Bluetooth speaker
+        - A screen or TV
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Kali Rolling, GNOME 51, PipeWire 1.6.12
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A screenshot, or lines from `journalctl --user -b | grep -i -E "boomlet|filter-chain"`. Look them over first; they can name your devices.

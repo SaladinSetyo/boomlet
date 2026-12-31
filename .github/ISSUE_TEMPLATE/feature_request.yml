@@ -1,0 +1,20 @@
+name: Idea
+description: Something Boomlet could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: The situation you are in matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do now?
+      description: Another app, a setting, or nothing at all.

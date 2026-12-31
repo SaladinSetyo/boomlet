@@ -7,6 +7,10 @@
 
 # Boomlet
 
+[![CI](https://github.com/SaladinSetyo/boomlet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SaladinSetyo/boomlet/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SaladinSetyo/boomlet)](https://github.com/SaladinSetyo/boomlet/releases)
+[![License](https://img.shields.io/github/license/SaladinSetyo/boomlet)](LICENSE)
+
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
 > **Status: 0.3.1.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
@@ -137,6 +141,10 @@ tools/screenshots.sh    # the pictures on this page
 | [docs/testing.md](docs/testing.md) | What each test proves, and what only a person can check |
 | [docs/releasing.md](docs/releasing.md) | Releases, signing and the APT repository |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+
+## Contributing
+
+Bug reports, translations and fixes are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) tells how. Please report security problems [in private](SECURITY.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

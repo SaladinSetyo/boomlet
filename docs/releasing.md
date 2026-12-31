@@ -3,7 +3,7 @@
 1. Set the new version in `Cargo.toml`, `debian/changelog`, the metainfo file and `CHANGELOG.md`, and run `cargo check` so `Cargo.lock` follows.
 2. Check that they agree: `tools/release-notes.sh 0.2.0`.
 3. Go through the list for a person in [testing.md](testing.md#only-a-person-can-check).
-4. Push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+4. Merge it through a pull request; `main` takes nothing else. Then tag the merged commit: `git switch main && git pull && git tag -a v0.2.0 -m "Boomlet 0.2.0" && git push origin v0.2.0`. A tag that is pushed cannot be moved or deleted.
 
 GitHub Actions then runs everything CI runs, and publishes a GitHub Release with the `.deb` and `SHA256SUMS`.
 
