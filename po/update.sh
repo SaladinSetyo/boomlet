@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 new=$(mktemp)
 trap 'rm -f "$new"' EXIT
 xgettext --language=Rust --keyword=gettext --keyword=fill --from-code=UTF-8 --package-name=boomlet --add-comments=TRANSLATORS \
-    --msgid-bugs-address=https://github.com/SaladinSetyo/boomlet/issues --sort-by-file -o "$new" src/cli.rs src/i18n.rs src/ui/*.rs
+    --msgid-bugs-address=https://github.com/SaladinSetyo/boomlet/issues --sort-by-file -o "$new" src/cli.rs src/i18n.rs src/ui/*.rs src/ui/*/*.rs
 sed -i 's/charset=CHARSET/charset=UTF-8/' "$new"
 # xgettext does not look inside Rust macros, so a text there would be missed without a word. Compare with a plain search.
 msgcat --no-wrap "$new" | python3 -I -c '
@@ -19,7 +19,7 @@ for path in sys.argv[1:]:
         if "\n" not in text and "msgid \"%s\"" % text not in known:
             missed.append(path + ": " + text)
 sys.exit("xgettext missed these; move them out of the macro:\n" + "\n".join(missed) if missed else 0)
-' src/cli.rs src/i18n.rs src/ui/*.rs
+' src/cli.rs src/i18n.rs src/ui/*.rs src/ui/*/*.rs
 plain() { grep -v -e '^"POT-Creation-Date' -e '^#' "$1"; }
 if [ "${1:-}" = --check ]; then
     [ "$(plain "$new")" = "$(plain po/boomlet.pot)" ] || { echo "po/boomlet.pot is out of date: run po/update.sh"; exit 1; }

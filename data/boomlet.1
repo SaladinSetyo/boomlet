@@ -1,4 +1,4 @@
-.TH BOOMLET 1 "December 2026" "Boomlet 0.2.0" "User Commands"
+.TH BOOMLET 1 "December 2026" "Boomlet 0.3.0" "User Commands"
 .SH NAME
 boomlet, speaker\-bass \- shape the sound of the laptop speaker
 .SH SYNOPSIS
@@ -38,6 +38,15 @@ Use the six equalizer bands, or leave them flat.
 .TP
 .B reset
 Go back to where this output started: Music on the laptop speaker, Flat elsewhere.
+.TP
+.BR output " [\fINAME\fR]"
+List the outputs that can play, or send the sound to one. The beginning of a name is enough.
+.TP
+.BR volume " [\fI0\-100\fR | " mute " | " unmute ]
+Show or set the volume of this output.
+.TP
+.BR codec " [\fINAME\fR]"
+List the codecs of a Bluetooth output, or change to one. Sound pauses for a moment.
 .TP
 .B setup
 Start shaping a new output. Sound pauses for about a second.

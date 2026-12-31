@@ -26,6 +26,9 @@ boomlet space 0-10          how wide the sound is (not on the laptop speaker)
 boomlet band HZ DB          move one equalizer band: 60, 150, 400, 1000, 2400 or 15000 Hz, -12 to 12 dB
 boomlet eq on | off         use the six equalizer bands, or leave them flat
 boomlet reset               go back to where this output started: Music on the laptop speaker, Flat elsewhere
+boomlet output [NAME]       list the outputs, or play on another one
+boomlet volume [0-100]      show or set the volume; also: mute, unmute
+boomlet codec [NAME]        list the Bluetooth codecs, or change to one; sound pauses for a moment
 boomlet setup               start shaping a new output; sound pauses for a moment
 boomlet remove              stop shaping this output and forget its settings
 boomlet --version           show the version",
@@ -37,6 +40,7 @@ pub fn explain(error: &Error) -> String {
     match error {
         Error::NotLoaded => gettext("The effect is not loaded. Start it with: systemctl --user restart filter-chain"),
         Error::NoOutput => gettext("There is nothing to play sound on."),
+        Error::Codec(name) => fill("The device did not change to {}.", name),
         Error::NotSetUp(name) => fill("Boomlet does not shape {} yet. Set it up with: boomlet setup", name),
         other => other.to_string(),
     }
@@ -123,6 +127,69 @@ fn target(status: &Result<Status, Error>) -> Option<Device> {
     playing.or_else(|| store::load(&Device::laptop()).map(|_| Device::laptop()))
 }
 
+/// The one of `names` that `text` means: its whole name, or a beginning that only it has.
+fn pick<'a>(text: &str, names: &'a [String]) -> Option<&'a String> {
+    let text = text.trim().to_lowercase();
+    let whole = names.iter().find(|name| name.to_lowercase() == text);
+    let mut starts = names.iter().filter(|name| name.to_lowercase().starts_with(&text));
+    whole.or_else(|| starts.next().filter(|_| starts.next().is_none() && !text.is_empty()))
+}
+
+/// Shows a list with a star at what is in use.
+fn list(names: &[String], active: Option<&String>) {
+    for name in names {
+        println!("{} {name}", if Some(name) == active { "*" } else { " " });
+    }
+}
+
+/// The commands about the output itself, not its sound. `None` when `words` are not one of them.
+fn work_on_output(words: &[&str], status: &Status) -> Option<Result<ExitCode, Error>> {
+    let output = status.output.as_ref();
+    let outputs: Vec<String> = status.outputs.iter().map(device_name).collect();
+    let codecs: Vec<String> = status.codecs.iter().map(|c| c.name.clone()).collect();
+    let unknown = |text: String| {
+        eprintln!("{text}");
+        Ok(ExitCode::from(2))
+    };
+    let done = |result: Result<(), Error>| result.map(|()| ExitCode::SUCCESS);
+    Some(match *words {
+        ["output"] => {
+            list(&outputs, output.map(device_name).as_ref());
+            Ok(ExitCode::SUCCESS)
+        }
+        ["output", ref name @ ..] => {
+            let name = name.join(" ");
+            match pick(&name, &outputs).and_then(|name| status.outputs.iter().find(|d| device_name(d) == *name)) {
+                Some(device) => done(pipewire::choose(device)),
+                None => unknown(fill("There is no output called {}. See them with: boomlet output", &name)),
+            }
+        }
+        ["volume" | "codec", ..] if output.is_none() => Err(Error::NoOutput),
+        ["volume"] => {
+            let muted = if status.volume.muted { format!(" ({})", gettext("muted")) } else { String::new() };
+            println!("{}%{muted}", status.volume.percent);
+            Ok(ExitCode::SUCCESS)
+        }
+        ["volume", word @ ("mute" | "unmute")] => done(pipewire::set_muted(output?, word == "mute")),
+        ["volume", text] => {
+            let percent = text.trim_end_matches('%').parse::<u32>().ok().filter(|percent| *percent <= 100)?;
+            done(pipewire::set_volume(output?, percent))
+        }
+        ["codec", ..] if codecs.is_empty() => {
+            unknown(fill("{} is not connected with Bluetooth, so there is no codec.", &device_name(output?)))
+        }
+        ["codec"] => {
+            list(&codecs, status.codecs.iter().find(|c| c.active).map(|c| &c.name));
+            Ok(ExitCode::SUCCESS)
+        }
+        ["codec", name] => match pick(name, &codecs) {
+            Some(codec) => done(pipewire::set_codec(output?, codec)),
+            None => unknown(fill("There is no codec called {}. See them with: boomlet codec", name)),
+        },
+        _ => return None,
+    })
+}
+
 /// Restarts the service that holds the effects, then tells how things are.
 fn restart(device: &Device) -> Result<ExitCode, Error> {
     pipewire::start_service()?;
@@ -133,6 +200,15 @@ fn restart(device: &Device) -> Result<ExitCode, Error> {
 
 fn work(words: &[&str]) -> Result<ExitCode, Error> {
     let status = pipewire::status();
+    if let Some(done) = status.as_ref().ok().and_then(|status| work_on_output(words, status)) {
+        return done;
+    }
+    if matches!(words, ["output" | "volume" | "codec", ..]) {
+        // The words are right only if PipeWire is not there to answer them.
+        status?;
+        eprintln!("{}", usage());
+        return Ok(ExitCode::from(2));
+    }
     let Some(device) = target(&status) else { return Err(status.err().unwrap_or(Error::NoOutput)) };
     let known = store::load(&device);
     let now = known.unwrap_or(Settings::start(device.kind));
@@ -212,6 +288,16 @@ mod tests {
         for text in ["", "bass", "-60", "5", "0", "NaN"] {
             assert_eq!(band_index(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_beginning_is_enough_when_only_one_has_it() {
+        let names = ["SBC", "SBC-XQ", "AAC", "AirPods Pro"].map(str::to_owned);
+        let pick = |text: &str| pick(text, &names).map(String::as_str);
+        assert_eq!(pick("sbc"), Some("SBC"));
+        assert_eq!(pick("sbc-"), Some("SBC-XQ"));
+        assert_eq!(pick("air"), Some("AirPods Pro"));
+        assert_eq!((pick("a"), pick(""), pick("ldac")), (None, None, None));
     }
 
     #[test]

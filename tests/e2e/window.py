@@ -336,7 +336,6 @@ def main():
     check(lost == 0, f"8 clicks on the switch while the window looks at PipeWire: {lost} lost")
 
     other_outputs()
-
     press("Reset to Music")
     check(until(lambda: saved() == {"kick": 7, "treble": 4, "bass": 5, "eq": True}), "Reset to Music restores everything")
     time.sleep(2)

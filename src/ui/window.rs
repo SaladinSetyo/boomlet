@@ -1,3 +1,5 @@
+mod menu;
+
 use super::eq_view::EqView;
 use super::worker::{Event, Job, Worker};
 use super::APP_ID;
@@ -50,6 +52,10 @@ pub struct Window {
     device: RefCell<Device>,
     /// Whether Boomlet shapes that output, or can without asking.
     set_up: Cell<bool>,
+    /// The menu under the name of the output, while it is open.
+    menu: RefCell<Option<menu::Menu>>,
+    /// When the volume was last changed here.
+    volume_at: Cell<Option<Instant>>,
     settings: Cell<Settings>,
     own: RefCell<Vec<Preset>>,
     status: RefCell<Option<Status>>,
@@ -124,7 +130,11 @@ impl Window {
         let device_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         device_row.append(&device_icon);
         device_row.append(&device_label);
-        let device_button = gtk::MenuButton::builder().child(&device_row).css_classes(["flat", "device"]).build();
+        let device_button = gtk::MenuButton::builder()
+            .child(&device_row)
+            .always_show_arrow(true)
+            .css_classes(["flat", "device"])
+            .build();
         header.pack_start(&device_button);
         let switch = gtk::Switch::builder()
             .active(true)
@@ -274,6 +284,8 @@ impl Window {
             note,
             device: RefCell::new(device),
             set_up: Cell::new(known.is_some()),
+            menu: RefCell::new(None),
+            volume_at: Cell::new(None),
             settings: Cell::new(settings),
             own: RefCell::new(store::load_presets()),
             status: RefCell::new(None),
@@ -368,7 +380,7 @@ impl Window {
         self.device_button.set_create_popup_func(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |button| button.set_popover(Some(&this.device_popover()))
+            move |button| button.set_popover(Some(&this.sound_menu()))
         ));
 
         let action = |name: &str, keys: &[&str], call: fn(&Rc<Self>)| {
@@ -421,13 +433,9 @@ impl Window {
         self.device_label.set_label(&name);
         self.device_button.set_tooltip_text(Some(&name));
         self.device_button.update_property(&[gtk::accessible::Property::Label(&fill("Output: {}", &name))]);
-        // There is nothing to choose for the laptop's own speaker, so there the button is only a label.
-        let choices = !device.is_laptop();
-        self.device_button.set_can_target(choices);
-        self.device_button.set_can_focus(choices);
-        self.device_button.set_always_show_arrow(choices);
-        self.space.set_visible(choices);
-        self.reset.set_label(&if choices { gettext("Reset to Flat") } else { gettext("Reset to Music") });
+        let laptop = device.is_laptop();
+        self.space.set_visible(!laptop);
+        self.reset.set_label(&if laptop { gettext("Reset to Music") } else { gettext("Reset to Flat") });
     }
 
     fn show_settings(&self) {
@@ -435,11 +443,7 @@ impl Window {
         self.showing.set(true);
         self.eq.show_gains(settings.heard_gains());
         let kind = settings.kind;
-        self.device_icon.set_icon_name(Some(match kind {
-            Kind::Laptop => "computer-symbolic",
-            Kind::Headphones => "audio-headphones-symbolic",
-            Kind::Speakers => "audio-speakers-symbolic",
-        }));
+        self.device_icon.set_icon_name(Some(menu::kind_icon(kind)));
         self.space.set_tooltip_text(Some(&space_does(kind)));
         let levels = [settings.kick, settings.treble, settings.bass, settings.space];
         for ((scale, value), level) in self.levels.iter().zip(levels) {
@@ -527,6 +531,7 @@ impl Window {
         }
         self.status.replace(Some(status));
         self.show_note();
+        self.follow_menu();
     }
 
     fn show_lost(&self) {
@@ -669,61 +674,6 @@ impl Window {
         }
         self.drawn.set(Some(now));
         glib::ControlFlow::Continue
-    }
-
-    /// What can be said about an output other than the laptop's speaker.
-    fn device_popover(self: &Rc<Self>) -> gtk::Popover {
-        let device = self.device.borrow().clone();
-        let content = column(10);
-        content.add_css_class("device-menu");
-        let popover = gtk::Popover::builder().child(&content).build();
-        let wrapped = |text: &str, class: &str| {
-            gtk::Label::builder()
-                .label(text)
-                .xalign(0.0)
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .max_width_chars(32)
-                .css_classes([class])
-                .build()
-        };
-        content.append(&wrapped(&device.label, "scene-name"));
-        if !self.set_up.get() {
-            content.append(&wrapped(&gettext("Not set up yet, so it plays as it is."), "dim"));
-            return popover;
-        }
-        let kinds = adw::ToggleGroup::builder().homogeneous(true).build();
-        for (kind, name) in [(Kind::Headphones, gettext("Headphones")), (Kind::Speakers, gettext("Speakers"))] {
-            kinds.add(adw::Toggle::builder().name(kind.key()).label(&name).build());
-        }
-        let kind = self.settings.get().kind;
-        kinds.set_active_name(Some(kind.key()));
-        kinds.update_property(&[gtk::accessible::Property::Label(&gettext("Kind of output"))]);
-        let does = wrapped(&space_does(kind), "dim");
-        content.append(&kinds);
-        content.append(&does);
-        kinds.connect_active_name_notify(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |group| {
-                let Some(kind) = group.active_name().and_then(|name| Kind::from_key(&name)) else { return };
-                does.set_label(&space_does(kind));
-                this.change(Settings { kind, ..this.settings.get() });
-            }
-        ));
-        let forget = gtk::Button::builder().label(gettext("Stop Shaping…")).css_classes(["flat"]).build();
-        forget.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            popover,
-            move |_| {
-                popover.popdown();
-                this.ask_to_forget(device.clone());
-            }
-        ));
-        content.append(&forget);
-        popover
     }
 
     fn ask_to_forget(self: &Rc<Self>, device: Device) {

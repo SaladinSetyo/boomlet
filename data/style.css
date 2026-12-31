@@ -66,5 +66,10 @@ band:focus-visible .ring { outline: 2px solid var(--accent-color); outline-offse
 
 .level-value { font-weight: 700; color: var(--accent-color); font-feature-settings: "tnum"; }
 .device-menu { padding: 8px; }
+.choice { padding: 6px 10px; border-radius: 9px; }
+.choice label { font-weight: 400; }
+.choice.chosen { color: var(--accent-color); }
+.choice.chosen label { font-weight: 700; }
+scale.muted highlight { background-color: alpha(var(--bl-dim), 0.5); }
 .preset-row { border-radius: 9px; }
 .preset-row.chosen label { color: var(--accent-color); }

@@ -19,6 +19,7 @@
       <li>Six bands to drag on the graph, heard at once and without clicks</li>
       <li>A live wave that shows what the speaker plays at each frequency</li>
       <li>Space for headphones and speakers: in front of you instead of in your head, or wider than the box</li>
+      <li>Volume, output and Bluetooth codec in one menu</li>
       <li>One switch to compare with the original sound</li>
     </ul>
   </description>
@@ -30,6 +31,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-31">
+      <description>
+        <p>Volume, output and Bluetooth codec, one click away.</p>
+        <ul>
+          <li>Click the name of the output to change the volume, play on something else or pick another codec</li>
+          <li>Only outputs that are plugged in are listed</li>
+          <li>The terminal can do the same with boomlet volume, boomlet output and boomlet codec</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-31">
       <description>
         <p>A sound for everything you connect.</p>

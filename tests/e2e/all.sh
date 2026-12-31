@@ -29,6 +29,8 @@ for test in baseline identical live switch outside moving; do
 done
 run window "$here/sandbox.sh" "$here/screen.sh" python3 "$here/window.py" "$BOOMLET_BIN" "$pictures"
 [ -n "$small" ] && finish
+run menu "$here/sandbox.sh" "$here/screen.sh" python3 "$here/menu.py" "$BOOMLET_BIN" "$pictures"
+[ -n "$small" ] && finish
 run trouble "$here/sandbox.sh" "$here/screen.sh" python3 "$here/trouble.py" "$BOOMLET_BIN" "$pictures"
 [ -n "$small" ] && finish
 run edges "$here/edges.sh" "$BOOMLET_BIN" "$pictures"

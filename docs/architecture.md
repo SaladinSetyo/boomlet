@@ -33,7 +33,7 @@ flowchart LR
 | `src/response.rs` | The equalizer line |
 | `src/spectrum.rs` | The live wave |
 | `src/cli.rs` | The terminal command |
-| `src/ui/` | The window. `worker.rs` keeps everything slow off the window's thread |
+| `src/ui/` | The window. `window/menu.rs` is the menu of the output, and `worker.rs` keeps everything slow off the window's thread |
 
 ## Decisions
 
@@ -44,6 +44,10 @@ flowchart LR
 **A smart filter instead of a virtual output.** WirePlumber places the effect in front of the speaker and nowhere else. The person never has to choose a special output.
 
 **One effect for each output, and no program in the background.** Every output that has been set up has a file, and with it a smart filter that waits for exactly that output, by PipeWire's name for it. WirePlumber puts it in place when the output appears and takes it away when it goes. So the right sound is there while Boomlet is closed. One filter that is sent from output to output would need a program that always runs. The price is that the service has to read a new file once, which pauses the sound for about a second; that is why setting up an output is a button and not something that just happens. An effect that waits costs nothing.
+
+**The menu holds what is needed while listening.** Volume and mute, the outputs, and the codecs of a Bluetooth device: what one would otherwise open pavucontrol for. It is not a second set of settings. `wpctl` and the profile of the device are changed, exactly as the system settings do, and PipeWire remembers them. Microphones, the volume of single apps and card profiles stay where they are, in the system settings.
+
+An output with a plug is listed only while the card says something is in it. A codec is a profile of the Bluetooth device; the list shows what this PipeWire was built with and the device agrees to, so AAC is missing on Debian and Kali, whose packages leave it out. The output goes away for a second while the codec changes. The worker waits for it, so the window does not jump to the laptop and back.
 
 **A new output is left alone.** Until it is set up it plays untouched, and once it is, it starts flat. Good headphones do not need what a small speaker needs, and nobody asked for it.
 

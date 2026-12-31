@@ -16,6 +16,13 @@ pub enum Job {
     Start(Device, Settings),
     /// Takes the effect away from an output.
     Forget(Device),
+    /// Sends the sound to an output.
+    Choose(Device),
+    Volume(Device, u32),
+    Mute(Device, bool),
+    Codec(Device, String),
+    /// Whether someone has the menu with the volume open, and looks closely.
+    Hurry(bool),
     /// Whether the window can be seen; nobody needs a fresh status otherwise.
     Watch(bool),
     Quit,
@@ -31,6 +38,7 @@ pub enum Event {
 }
 
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+const LOOK_CLOSELY: Duration = Duration::from_millis(500);
 /// A slider that rests this long is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 
@@ -83,18 +91,27 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         std::thread::sleep(Duration::from_millis(800));
         look();
     };
+    // Something the menu asked for: the window hears at once how it went.
+    let did = |result: Result<(), Error>| {
+        if let Err(error) = result {
+            tell(Event::Failed(error));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        look();
+    };
     let mut unsaved: Option<(Device, Settings, Instant)> = None;
     let (mut watching, mut looked) = (true, Instant::now());
+    let mut look_every = LOOK_EVERY;
     look();
     loop {
-        let wait = unsaved.as_ref().map_or(LOOK_EVERY, |(.., at)| SAVE_AFTER.saturating_sub(at.elapsed()));
+        let wait = unsaved.as_ref().map_or(look_every, |(.., at)| SAVE_AFTER.saturating_sub(at.elapsed()));
         let first = match queue.recv_timeout(wait) {
             Ok(job) => Some(job),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => Some(Job::Quit),
         };
         // While a slider moves, only its newest position matters.
-        let (mut newest, mut quit) = (None, false);
+        let (mut newest, mut volume, mut quit) = (None, None, false);
         for job in first.into_iter().chain(queue.try_iter()) {
             match job {
                 Job::Apply(device, settings) => newest = Some((device, settings)),
@@ -116,6 +133,15 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                     newest = newest.filter(|(changed, _)| changed.sink != device.sink);
                     restart(store::forget(&device));
                 }
+                Job::Volume(device, percent) => volume = Some((device, percent)),
+                Job::Mute(device, on) => did(pipewire::set_muted(&device, on)),
+                Job::Choose(device) => {
+                    // The last change belongs to the output it was made on.
+                    save(&mut unsaved);
+                    did(pipewire::choose(&device));
+                }
+                Job::Codec(device, name) => did(pipewire::set_codec(&device, &name)),
+                Job::Hurry(on) => look_every = if on { LOOK_CLOSELY } else { LOOK_EVERY },
                 Job::Watch(on) => {
                     if on && !watching {
                         look();
@@ -123,6 +149,11 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                     watching = on;
                 }
                 Job::Quit => quit = true,
+            }
+        }
+        if let Some((device, percent)) = volume {
+            if let Err(error) = pipewire::set_volume(&device, percent) {
+                tell(Event::Failed(error));
             }
         }
         if let Some((device, settings)) = newest {
@@ -147,7 +178,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         if quit {
             return;
         }
-        if watching && looked.elapsed() >= LOOK_EVERY {
+        if watching && looked.elapsed() >= look_every {
             looked = Instant::now();
             look();
         }

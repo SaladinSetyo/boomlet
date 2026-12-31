@@ -1,5 +1,6 @@
 """Stand-ins for outputs that come and go, inside sandbox.sh."""
 import json
+import os
 import subprocess
 import time
 
@@ -31,6 +32,36 @@ def connect(name, description):
             break
         time.sleep(0.1)
     choose(name)
+
+
+def connect_with_codecs(name, description, codecs):
+    """The same with a choice of codecs; the first one plays. See card.py."""
+    box = os.environ["BOOMLET_SANDBOX"]
+    with open(box + "/card.json", "w") as f:
+        json.dump({"sink": name, "description": description, "codecs": codecs, "active": 131073}, f)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for tool in ("pw-dump", "pw-cli"):
+        if not os.path.exists(f"{box}/bin/{tool}"):
+            with open(f"{box}/bin/{tool}", "w") as f:
+                f.write(f'#!/bin/bash\n[ -f "$BOOMLET_SANDBOX/card.json" ] && exec python3 -B "{here}/card.py" {tool} "$@"\nexec /usr/bin/{tool} "$@"\n')
+            os.chmod(f"{box}/bin/{tool}", 0o755)
+    connect(name, description)
+
+
+def card():
+    return json.load(open(os.environ["BOOMLET_SANDBOX"] + "/card.json"))
+
+
+def volume(name):
+    """The volume of an output as WirePlumber tells it: percent, and whether it is muted."""
+    said = subprocess.run(["wpctl", "get-volume", str(nodes()[name]["id"])], capture_output=True, text=True).stdout
+    return round(float(said.split()[1]) * 100), "MUTED" in said
+
+
+def default():
+    for o in dump():
+        if (o.get("props") or {}).get("metadata.name") == "default":
+            return next((m["value"]["name"] for m in o["metadata"] if m["key"] == "default.audio.sink"), None)
 
 
 def disconnect(name):

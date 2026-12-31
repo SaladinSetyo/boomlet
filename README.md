@@ -9,7 +9,7 @@
 
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.2.0, before the first release.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
+> **Status: 0.3.0, before the first release.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>
@@ -26,8 +26,8 @@ Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer o
 | **Save as Preset**: keep a sound you made | **My Presets**: yours, and Flat |
 | <img src="docs/screenshots/headphones-dark.png" alt="AirPods Pro with their own Film preset and a fourth level called Space"> | <img src="docs/screenshots/music-light.png" alt="The Music preset in the light style"> |
 | **Headphones and speakers**: a sound of their own, with Space | **Light and dark**: follows the desktop |
-| <img src="docs/screenshots/about-dark.png" alt="About Boomlet with what is new, details, credits and the license"> | |
-| **About**: what it does, how it works and what is new | |
+| <img src="docs/screenshots/output-dark.png" alt="The menu under the name of the output: volume, outputs and Bluetooth codecs"> | <img src="docs/screenshots/about-dark.png" alt="About Boomlet with what is new, details, credits and the license"> |
+| **Output**: volume, where the sound goes, and the Bluetooth codec | **About**: what it does, how it works and what is new |
 
 <sub>Real windows with a real wave, taken by <code>tools/screenshots.sh</code>.</sub>
 
@@ -43,6 +43,7 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.
 - **A sound for every output.** The window follows what plays: the laptop, headphones, a Bluetooth speaker, a screen. Each keeps its own settings and gets them back when it is connected again. Until you set one up, it plays exactly as before.
 - **Space**, for headphones and speakers. On headphones the sound leaves your head and comes from in front of you; on speakers it gets wider than the box.
+- **Volume, output and Bluetooth codec** in one menu, under the name of what plays. It is the same volume the keyboard changes, and only outputs that are plugged in are listed.
 - **Changes without a click or a gap**, while the music plays.
 - **One switch** to compare with the original sound.
 - **One set of settings** for the window and the terminal command, kept for the next login.
@@ -71,6 +72,7 @@ Updates through `apt` come from the project's own signed repository once it is s
 | Move Kick, Treble, Bass or Space | `boomlet kick 8` |
 | Turn **Effect** off and on | `boomlet off`, `boomlet on` |
 | **Reset to Music**, or **to Flat** on other outputs (Ctrl+R) | `boomlet reset` |
+| Click the name of the output: volume, outputs, codec | `boomlet volume 60`, `boomlet output airpods`, `boomlet codec sbc-xq` |
 | **Set Up** a new output | `boomlet setup` |
 | Click the name of the output, then **Stop Shaping** | `boomlet remove` |
 | **Save as Preset** (Ctrl+S) | |

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boomlet\n"
 "Report-Msgid-Bugs-To: https://github.com/SaladinSetyo/boomlet/issues\n"
-"POT-Creation-Date: 2026-12-31 11:41+0700\n"
+"POT-Creation-Date: 2026-12-31 12:25+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -39,6 +39,10 @@ msgid ""
 "boomlet eq on | off         use the six equalizer bands, or leave them flat\n"
 "boomlet reset               go back to where this output started: Music on "
 "the laptop speaker, Flat elsewhere\n"
+"boomlet output [NAME]       list the outputs, or play on another one\n"
+"boomlet volume [0-100]      show or set the volume; also: mute, unmute\n"
+"boomlet codec [NAME]        list the Bluetooth codecs, or change to one; "
+"sound pauses for a moment\n"
 "boomlet setup               start shaping a new output; sound pauses for a "
 "moment\n"
 "boomlet remove              stop shaping this output and forget its "
@@ -46,42 +50,66 @@ msgid ""
 "boomlet --version           show the version"
 msgstr ""
 
-#: src/cli.rs:38
+#: src/cli.rs:41
 msgid ""
 "The effect is not loaded. Start it with: systemctl --user restart filter-"
 "chain"
 msgstr ""
 
-#: src/cli.rs:39 src/ui/window.rs:498
+#: src/cli.rs:42 src/ui/window.rs:502
 msgid "There is nothing to play sound on."
 msgstr ""
 
-#: src/cli.rs:40
+#: src/cli.rs:43
+#, rust-format
+msgid "The device did not change to {}."
+msgstr ""
+
+#: src/cli.rs:44
 #, rust-format
 msgid "Boomlet does not shape {} yet. Set it up with: boomlet setup"
 msgstr ""
 
-#: src/cli.rs:86
+#: src/cli.rs:90
 msgid "own sound"
 msgstr ""
 
-#: src/cli.rs:88
+#: src/cli.rs:92
 msgid "not set up"
 msgstr ""
 
-#: src/cli.rs:89
+#: src/cli.rs:93
 msgid "not loaded"
 msgstr ""
 
-#: src/cli.rs:90
+#: src/cli.rs:94
 msgid "off, original sound"
 msgstr ""
 
-#: src/cli.rs:91
+#: src/cli.rs:95
 msgid "on"
 msgstr ""
 
-#: src/cli.rs:171
+#: src/cli.rs:164
+#, rust-format
+msgid "There is no output called {}. See them with: boomlet output"
+msgstr ""
+
+#: src/cli.rs:169
+msgid "muted"
+msgstr ""
+
+#: src/cli.rs:179
+#, rust-format
+msgid "{} is not connected with Bluetooth, so there is no codec."
+msgstr ""
+
+#: src/cli.rs:187
+#, rust-format
+msgid "There is no codec called {}. See them with: boomlet codec"
+msgstr ""
+
+#: src/cli.rs:247
 #, rust-format
 msgid "There is no preset called {}. See them with: boomlet preset"
 msgstr ""
@@ -130,221 +158,201 @@ msgstr ""
 msgid "Warmth"
 msgstr ""
 
-#: src/ui/window.rs:85
+#: src/ui/window.rs:91
 msgid ""
 "Space takes the sound out of your head and puts it in the room in front of "
 "you."
 msgstr ""
 
-#: src/ui/window.rs:86
+#: src/ui/window.rs:92
 msgid "Space makes the sound wider than the speakers are."
 msgstr ""
 
-#: src/ui/window.rs:113
+#: src/ui/window.rs:119
 msgid "About Boomlet"
 msgstr ""
 
-#: src/ui/window.rs:114
+#: src/ui/window.rs:120
 msgid "Quit"
 msgstr ""
 
-#: src/ui/window.rs:118
+#: src/ui/window.rs:124
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/window.rs:132
+#: src/ui/window.rs:142
 msgid "Turn off to hear the original sound"
 msgstr ""
 
-#: src/ui/window.rs:135
+#: src/ui/window.rs:145
 msgid "Effect"
 msgstr ""
 
-#: src/ui/window.rs:143
+#: src/ui/window.rs:153
 msgid "Round bass, kicks that land"
 msgstr ""
 
-#: src/ui/window.rs:144
+#: src/ui/window.rs:154
 msgid "Clear dialogue, full big scenes"
 msgstr ""
 
-#: src/ui/window.rs:145
+#: src/ui/window.rs:155
 msgid "Voices up front, no boom"
 msgstr ""
 
-#: src/ui/window.rs:162 src/ui/window.rs:457
+#: src/ui/window.rs:172 src/ui/window.rs:461
 msgid "My Presets"
 msgstr ""
 
-#: src/ui/window.rs:178
+#: src/ui/window.rs:188
 msgid "Equalizer"
 msgstr ""
 
-#: src/ui/window.rs:187
+#: src/ui/window.rs:197
 msgid "Bass"
 msgstr ""
 
-#: src/ui/window.rs:187
+#: src/ui/window.rs:197
 msgid "Kick"
 msgstr ""
 
-#: src/ui/window.rs:187
+#: src/ui/window.rs:197
 msgid "Space"
 msgstr ""
 
-#: src/ui/window.rs:187
+#: src/ui/window.rs:197
 msgid "Treble"
 msgstr ""
 
-#: src/ui/window.rs:212 src/ui/window.rs:843
+#: src/ui/window.rs:222 src/ui/window.rs:793
 msgid "Save as Preset"
 msgstr ""
 
-#: src/ui/window.rs:423
+#: src/ui/window.rs:435
 #, rust-format
 msgid "Output: {}"
 msgstr ""
 
-#: src/ui/window.rs:430
+#: src/ui/window.rs:438
 msgid "Reset to Flat"
 msgstr ""
 
-#: src/ui/window.rs:430
+#: src/ui/window.rs:438
 msgid "Reset to Music"
 msgstr ""
 
-#: src/ui/window.rs:473
+#: src/ui/window.rs:477
 msgid "Off: this is the original sound"
 msgstr ""
 
-#: src/ui/window.rs:474
+#: src/ui/window.rs:478
 msgid "Your own sound, not saved as a preset yet"
 msgstr ""
 
-#: src/ui/window.rs:475
+#: src/ui/window.rs:479
 msgid "Shaping the laptop speaker"
 msgstr ""
 
-#: src/ui/window.rs:476
+#: src/ui/window.rs:480
 #, rust-format
 msgid "{} plays as it is"
 msgstr ""
 
-#: src/ui/window.rs:477
+#: src/ui/window.rs:481
 #, rust-format
 msgid "Shaping {}"
 msgstr ""
 
-#: src/ui/window.rs:500
+#: src/ui/window.rs:504
 msgid "Start Effect"
 msgstr ""
 
-#: src/ui/window.rs:500
+#: src/ui/window.rs:504
 msgid "The effect is not running."
 msgstr ""
 
-#: src/ui/window.rs:502
+#: src/ui/window.rs:506
 #, rust-format
 msgid ""
 "Boomlet does not shape {} yet. Sound pauses for a moment while it is set up."
 msgstr ""
 
-#: src/ui/window.rs:503
+#: src/ui/window.rs:507
 msgid "Set Up"
 msgstr ""
 
-#: src/ui/window.rs:533
+#: src/ui/window.rs:538
 msgid "PipeWire is not running, so nothing can be heard or changed."
 msgstr ""
 
-#: src/ui/window.rs:692
-msgid "Not set up yet, so it plays as it is."
-msgstr ""
-
-#: src/ui/window.rs:696
-msgid "Headphones"
-msgstr ""
-
-#: src/ui/window.rs:696
-msgid "Speakers"
-msgstr ""
-
-#: src/ui/window.rs:701
-msgid "Kind of output"
-msgstr ""
-
-#: src/ui/window.rs:714
-msgid "Stop Shaping…"
-msgstr ""
-
-#: src/ui/window.rs:731
+#: src/ui/window.rs:681
 #, rust-format
 msgid "Stop shaping {}?"
 msgstr ""
 
-#: src/ui/window.rs:732
+#: src/ui/window.rs:682
 msgid ""
 "It will play as it is, and its settings here are removed. Your presets stay. "
 "Sound pauses for a moment."
 msgstr ""
 
-#: src/ui/window.rs:736 src/ui/window.rs:848
+#: src/ui/window.rs:686 src/ui/window.rs:798
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/window.rs:736
+#: src/ui/window.rs:686
 msgid "Stop Shaping"
 msgstr ""
 
-#: src/ui/window.rs:787
+#: src/ui/window.rs:737
 #, rust-format
 msgid "Delete {}"
 msgstr ""
 
-#: src/ui/window.rs:814
+#: src/ui/window.rs:764
 msgid "Change the sound, then choose Save as Preset to keep it here."
 msgstr ""
 
-#: src/ui/window.rs:839
+#: src/ui/window.rs:789
 msgid "Name"
 msgstr ""
 
-#: src/ui/window.rs:848 src/ui/window.rs:853
+#: src/ui/window.rs:798 src/ui/window.rs:803
 msgid "Save"
 msgstr ""
 
-#: src/ui/window.rs:853
+#: src/ui/window.rs:803
 msgid "Replace"
 msgstr ""
 
-#: src/ui/window.rs:855
+#: src/ui/window.rs:805
 msgid "That name belongs to a built-in preset."
 msgstr ""
 
-#: src/ui/window.rs:856
+#: src/ui/window.rs:806
 msgid "A preset with this name exists and will be replaced."
 msgstr ""
 
-#: src/ui/window.rs:858
+#: src/ui/window.rs:808
 #, rust-format
 msgid "Saved {}"
 msgstr ""
 
-#: src/ui/window.rs:916
+#: src/ui/window.rs:866
 #, rust-format
 msgid "Deleted {}"
 msgstr ""
 
-#: src/ui/window.rs:917
+#: src/ui/window.rs:867
 msgid "Undo"
 msgstr ""
 
-#: src/ui/window.rs:918
+#: src/ui/window.rs:868
 #, rust-format
 msgid "Restored {}"
 msgstr ""
 
-#: src/ui/window.rs:946
+#: src/ui/window.rs:896
 msgid ""
 "Boomlet shapes everything the laptop's speaker plays: music gets round bass "
 "and kicks that land, films keep clear dialogue, and voices stay up front. "
@@ -352,30 +360,74 @@ msgid ""
 "follows whatever is playing."
 msgstr ""
 
-#: src/ui/window.rs:947
+#: src/ui/window.rs:897
 msgid ""
 "PipeWire does the work, with filters it already has. Boomlet sets them up "
 "and changes them while the sound plays. The effect keeps working when this "
 "window is closed, and is on again at every login."
 msgstr ""
 
-#: src/ui/window.rs:948
+#: src/ui/window.rs:898
 msgid ""
 "The wave shows how loud each frequency is in what plays, and the line above "
 "it is your equalizer. It never uses the microphone, and nothing is recorded "
 "or sent anywhere."
 msgstr ""
 
-#: src/ui/window.rs:949
+#: src/ui/window.rs:899
 msgid ""
 "The laptop part is made for one machine, the MSI Prestige 16 AI+, and tuned "
 "by measuring its speaker and by ear."
 msgstr ""
 
-#: src/ui/window.rs:953
+#: src/ui/window.rs:903
 msgid "Documentation"
 msgstr ""
 
-#: src/ui/window.rs:955
+#: src/ui/window.rs:905
 msgid "What the speaker can do"
+msgstr ""
+
+#: src/ui/window/menu.rs:134
+msgid "Mute"
+msgstr ""
+
+#: src/ui/window/menu.rs:134
+msgid "Unmute"
+msgstr ""
+
+#: src/ui/window/menu.rs:166
+msgid "Volume"
+msgstr ""
+
+#: src/ui/window/menu.rs:197
+msgid "Output"
+msgstr ""
+
+#: src/ui/window/menu.rs:223
+msgid "Bluetooth codec"
+msgstr ""
+
+#: src/ui/window/menu.rs:244
+msgid "The microphone is in use, so a codec for calls plays now."
+msgstr ""
+
+#: src/ui/window/menu.rs:268
+msgid "Not set up yet, so it plays as it is."
+msgstr ""
+
+#: src/ui/window/menu.rs:272
+msgid "Headphones"
+msgstr ""
+
+#: src/ui/window/menu.rs:272
+msgid "Speakers"
+msgstr ""
+
+#: src/ui/window/menu.rs:277
+msgid "Kind of output"
+msgstr ""
+
+#: src/ui/window/menu.rs:290
+msgid "Stop Shaping…"
 msgstr ""

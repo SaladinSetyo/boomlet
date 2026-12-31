@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- A menu under the name of the output, with the volume, the other outputs and the Bluetooth codec. It changes the same settings as the keyboard and the system settings do.
+- `boomlet volume`, `boomlet output` and `boomlet codec`.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

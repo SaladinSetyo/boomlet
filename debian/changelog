@@ -1,3 +1,10 @@
+boomlet (0.3.0) unstable; urgency=medium
+
+  * A menu with the volume, the outputs and the Bluetooth codec, and
+    commands for them.
+
+ -- Saladin <234761924+SaladinSetyo@users.noreply.github.com>  Thu, 31 Dec 2026 14:00:00 +0700
+
 boomlet (0.2.0) unstable; urgency=medium
 
   * An equalizer for headphones, Bluetooth speakers and other outputs, each

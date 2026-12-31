@@ -17,6 +17,8 @@ pub enum Error {
     NoOutput,
     /// Boomlet has not been set up for this output, which has this name.
     NotSetUp(String),
+    /// A Bluetooth device did not take this codec.
+    Codec(String),
     /// A tool is missing, or it failed; what it said.
     Tool(String),
     /// A file could not be read or written.
@@ -28,6 +30,7 @@ impl fmt::Display for Error {
         match self {
             Self::NotLoaded => write!(f, "the effect is not loaded"),
             Self::NoOutput => write!(f, "there is no sound output"),
+            Self::Codec(name) => write!(f, "the device did not change to {name}"),
             Self::NotSetUp(name) => write!(f, "Boomlet is not set up for {name}"),
             Self::Tool(text) | Self::File(text) => write!(f, "{text}"),
         }
@@ -50,9 +53,30 @@ pub struct Effect {
 pub struct Status {
     /// Where the desktop plays sound right now.
     pub output: Option<Device>,
+    /// Every output that can play, that one included. What has a plug and is not plugged in is left out.
+    pub outputs: Vec<Device>,
+    pub volume: Volume,
+    /// The Bluetooth codecs that output offers for music; empty for everything that is not Bluetooth.
+    pub codecs: Vec<Codec>,
     /// The effect of that output; `None` while it is not loaded.
     pub effect: Option<Effect>,
     pub meter: Meter,
+}
+
+/// The volume of an output, as the desktop shows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Volume {
+    pub percent: u32,
+    pub muted: bool,
+}
+
+/// A way to send music over Bluetooth.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Codec {
+    pub name: String,
+    pub active: bool,
+    /// The number PipeWire knows it by.
+    profile: u64,
 }
 
 /// How the wave's meter is linked. An output that comes back is a new one, and the links to the old one are gone.
@@ -65,7 +89,12 @@ pub struct Meter {
 }
 
 fn run(program: &str, args: &[&str]) -> Result<String, Error> {
-    let out = Command::new(program).args(args).output().map_err(|e| Error::Tool(format!("{program}: {e}")))?;
+    // A comma as the decimal sign would be misread.
+    let out = Command::new(program)
+        .args(args)
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .map_err(|e| Error::Tool(format!("{program}: {e}")))?;
     let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
     if !out.status.success() {
         return Err(Error::Tool(format!("{program}: {}", if said.is_empty() { out.status.to_string() } else { said })));
@@ -118,35 +147,94 @@ fn read_effect(objects: &[Value], device: &Device) -> Option<Effect> {
 }
 
 /// Every output that is not itself an effect of ours.
-fn read_devices(objects: &[Value]) -> impl Iterator<Item = (u64, Device)> + '_ {
+fn read_devices(objects: &[Value]) -> impl Iterator<Item = (&Value, Device)> + '_ {
     let sinks = objects.iter().filter(|o| {
         let props = &o["info"]["props"];
         props["media.class"] == "Audio/Sink" && props["filter.smart"].is_null()
     });
     sinks.filter_map(|sink| {
-        let props = &sink["info"]["props"];
-        let card = objects.iter().find(|o| !o["id"].is_null() && o["id"] == props["device.id"]);
-        Some((sink["id"].as_u64()?, Device::read(props, card.map(|c| &c["info"]["props"]))?))
+        let card = card_of(objects, sink).map(|card| &card["info"]["props"]);
+        Some((sink, Device::read(&sink["info"]["props"], card)?))
     })
+}
+
+/// The sound card or Bluetooth device an output belongs to.
+fn card_of<'a>(objects: &'a [Value], sink: &Value) -> Option<&'a Value> {
+    objects.iter().find(|o| !o["id"].is_null() && o["id"] == sink["info"]["props"]["device.id"])
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+/// Whether something is plugged in, as far as the card can tell. Most outputs cannot tell, and count as there.
+fn is_plugged_in(sink: &Value, card: Option<&Value>) -> bool {
+    let Some(params) = card.map(|card| &card["info"]["params"]) else { return true };
+    let port = &sink["info"]["props"]["card.profile.device"];
+    let profile = &params["Profile"][0]["index"];
+    let mut routes = list(&params["EnumRoute"]).iter().filter(|route| {
+        let has = |key: &str, value: &Value| list(&route[key]).contains(value);
+        route["direction"] == "Output" && has("devices", port) && has("profiles", profile)
+    });
+    let Some(first) = routes.next() else { return true };
+    first["available"] != "no" || routes.any(|route| route["available"] != "no")
+}
+
+/// PipeWire keeps the volume as a factor for the signal; the desktop shows its cube root, which is closer to how loud it
+/// seems.
+fn read_volume(sink: &Value) -> Volume {
+    let found = list(&sink["info"]["params"]["Props"]).iter().find(|group| group["channelVolumes"].is_array());
+    let Some(props) = found else { return Volume::default() };
+    let loudest = list(&props["channelVolumes"]).iter().filter_map(Value::as_f64).fold(0.0, f64::max);
+    Volume { percent: (loudest.cbrt() * 100.0).round() as u32, muted: props["mute"] == true }
+}
+
+/// A Bluetooth device has a profile for each codec. Those for calls are left out: PipeWire picks one by itself while the
+/// microphone is used.
+fn read_codecs(card: Option<&Value>) -> Vec<Codec> {
+    let Some(card) = card.filter(|card| card["info"]["props"]["device.api"] == "bluez5") else { return Vec::new() };
+    let params = &card["info"]["params"];
+    let now = params["Profile"][0]["index"].as_u64();
+    let read = |profile: &Value| {
+        let wanted = profile["name"].as_str()?.starts_with("a2dp-sink") && profile["available"] != "no";
+        let (_, name) = profile["description"].as_str()?.rsplit_once("codec ").filter(|_| wanted)?;
+        let index = profile["index"].as_u64()?;
+        Some(Codec { name: name.trim_end_matches(')').to_owned(), active: Some(index) == now, profile: index })
+    };
+    list(&params["EnumProfile"]).iter().filter_map(read).collect()
 }
 
 fn read_status(dump: &Value) -> Status {
     let objects = objects(dump);
     let default = metadata(objects, "default").iter().find(|e| e["key"] == "default.audio.sink");
+    let devices: Vec<(&Value, Device)> = read_devices(objects).collect();
     let playing = default.and_then(|e| e["value"]["name"].as_str()).and_then(|name| {
         // Someone may pick an effect itself as the output; it plays on the output it belongs to.
-        read_devices(objects).find(|(_, d)| d.sink == name || format!("{}.input", d.node()) == name)
+        devices.iter().find(|(_, d)| d.sink == name || format!("{}.input", d.node()) == name)
     });
-    let meter = node(objects, &meter_name()).and_then(|o| o["id"].as_u64()).zip(playing.as_ref());
+    let meter = node(objects, &meter_name()).and_then(|o| o["id"].as_u64()).zip(playing);
     let meter = meter.map_or_else(Meter::default, |(meter, (sink, _))| {
         let links: Vec<&Value> =
             objects.iter().filter(|o| o["info"]["input-node-id"].as_u64() == Some(meter)).collect();
         let (right, wrong): (Vec<&Value>, Vec<&Value>) =
-            links.into_iter().partition(|o| o["info"]["output-node-id"].as_u64() == Some(*sink));
+            links.into_iter().partition(|o| o["info"]["output-node-id"] == sink["id"]);
         Meter { cut_off: right.is_empty(), stale: wrong.iter().filter_map(|o| o["id"].as_u64()).collect() }
     });
-    let output = playing.map(|(_, device)| device);
-    Status { effect: output.as_ref().and_then(|device| read_effect(objects, device)), output, meter }
+    let output = playing.map(|(_, device)| device.clone());
+    let there = |(sink, device): &&(&Value, Device)| {
+        output.as_ref() == Some(device) || is_plugged_in(sink, card_of(objects, sink))
+    };
+    let mut outputs: Vec<Device> = devices.iter().filter(there).map(|(_, device)| device.clone()).collect();
+    // The laptop's own speaker first, then by name: the order PipeWire has changes whenever something is connected.
+    outputs.sort_by_key(|d| (!d.is_laptop(), d.label.to_lowercase(), d.sink.clone()));
+    Status {
+        effect: output.as_ref().and_then(|device| read_effect(objects, device)),
+        volume: playing.map(|(sink, _)| read_volume(sink)).unwrap_or_default(),
+        codecs: playing.map(|(sink, _)| read_codecs(card_of(objects, sink))).unwrap_or_default(),
+        output,
+        outputs,
+        meter,
+    }
 }
 
 /// PipeWire lists the controls as name, value, name, value, in one of several groups of properties.
@@ -218,6 +306,56 @@ pub fn set_enabled(node: u32, on: bool) -> Result<(), Error> {
     let value = if on { "false" } else { "true" };
     run("pw-metadata", &["-n", "filters", &node.to_string(), "filter.smart.disabled", value, "Spa:String:JSON"])
         .map(|_| ())
+}
+
+/// The outputs come and go, and PipeWire gives their numbers to others. So each of these asks for the number first.
+fn with_sink(device: &Device, act: impl FnOnce(&[Value], &Value, &str) -> Result<(), Error>) -> Result<(), Error> {
+    let dump = dump()?;
+    let sink = node(objects(&dump), &device.sink).ok_or(Error::NoOutput)?;
+    act(objects(&dump), sink, &sink["id"].to_string())
+}
+
+/// Sends the sound of every app to this output, as the sound settings do.
+pub fn choose(device: &Device) -> Result<(), Error> {
+    with_sink(device, |_, _, id| run("wpctl", &["set-default", id]).map(|_| ()))
+}
+
+/// Sets the volume; a muted output is heard again.
+pub fn set_volume(device: &Device, percent: u32) -> Result<(), Error> {
+    with_sink(device, |_, sink, id| {
+        run("wpctl", &["set-volume", id, &format!("{}%", percent.min(100))])?;
+        if read_volume(sink).muted {
+            run("wpctl", &["set-mute", id, "0"])?;
+        }
+        Ok(())
+    })
+}
+
+pub fn set_muted(device: &Device, muted: bool) -> Result<(), Error> {
+    with_sink(device, |_, _, id| run("wpctl", &["set-mute", id, if muted { "1" } else { "0" }]).map(|_| ()))
+}
+
+/// Changes the Bluetooth codec, and waits until the output is back: it goes away for a moment. PipeWire remembers the
+/// choice for this device.
+pub fn set_codec(device: &Device, name: &str) -> Result<(), Error> {
+    with_sink(device, |objects, sink, _| {
+        let card = card_of(objects, sink).ok_or(Error::NoOutput)?;
+        let codecs = read_codecs(Some(card));
+        let codec = codecs.iter().find(|codec| codec.name == name).ok_or(Error::NoOutput)?;
+        let profile = format!("{{ index: {}, save: true }}", codec.profile);
+        run("pw-cli", &["s", &card["id"].to_string(), "Profile", &profile]).map(|_| ())
+    })?;
+    for _ in 0..30 {
+        thread::sleep(Duration::from_millis(200));
+        let is_back = |status: Status| {
+            let here = status.output.is_some_and(|output| output.sink == device.sink);
+            here && status.codecs.iter().any(|codec| codec.active && codec.name == name)
+        };
+        if status().is_ok_and(is_back) {
+            return Ok(());
+        }
+    }
+    Err(Error::Codec(name.to_owned()))
 }
 
 /// Loads the files of all effects by restarting the user service that reads them. Sound pauses for a moment. An effect
@@ -293,6 +431,46 @@ mod tests {
         assert_eq!(read_status(&dump).effect.map(|e| (e.node, e.enabled)), Some((60, true)));
     }
 
+    /// The shape of what PipeWire says about a laptop with a jack that is empty and a Bluetooth headset.
+    #[test]
+    fn reads_what_can_be_chosen() {
+        let route = |name: &str, port: u64, available: &str| json!({"direction": "Output", "name": name, "devices": [port], "profiles": [1], "available": available});
+        let sink = |id: u64, name: &str, card: u64, port: u64, volume: f64, mute: bool| {
+            json!({"id": id, "info": {
+                "props": {"node.name": name, "node.description": name, "media.class": "Audio/Sink", "device.id": card,
+                    "card.profile.device": port},
+                "params": {"Props": [{"volume": 1.0, "mute": mute, "channelVolumes": [volume, volume]}, {"params": []}]}}})
+        };
+        let codec = |index: u64, name: &str, text: &str| json!({"index": index, "name": name, "description": text, "available": "yes"});
+        let mut dump = json!([
+            {"id": 62, "info": {"props": {"device.api": "alsa"}, "params": {"Profile": [{"index": 1}],
+                "EnumRoute": [route("speaker", 0, "unknown"), route("jack", 1, "no"), route("hdmi", 2, "no")]}}},
+            {"id": 109, "info": {"props": {"device.api": "bluez5", "device.form-factor": "headphone"}, "params": {
+                "Profile": [{"index": 131074}],
+                "EnumRoute": [{"direction": "Output", "devices": [1], "profiles": [131073, 131074], "available": "yes"}],
+                "EnumProfile": [codec(0, "off", "Off"),
+                    codec(131073, "a2dp-sink", "High Fidelity Playback (A2DP Sink, codec SBC)"),
+                    codec(131074, "a2dp-sink-sbc_xq", "High Fidelity Playback (A2DP Sink, codec SBC-XQ)"),
+                    codec(196864, "headset-head-unit-cvsd", "Headset Head Unit (HSP/HFP, codec CVSD)")]}}},
+            sink(39, SPEAKER, 62, 0, 0.238305, false), sink(38, "jack", 62, 1, 1.0, false),
+            sink(37, "hdmi", 62, 2, 1.0, false), sink(125, "bluez_output.AA.1", 109, 1, 0.249962, true),
+            {"id": 7, "props": {"metadata.name": "default"},
+             "metadata": [{"subject": 0, "key": "default.audio.sink", "value": {"name": "bluez_output.AA.1"}}]},
+        ]);
+        let status = read_status(&dump);
+        let names: Vec<&str> = status.outputs.iter().map(|d| d.sink.as_str()).collect();
+        assert_eq!(names, [SPEAKER, "bluez_output.AA.1"]);
+        assert_eq!(status.volume, Volume { percent: 63, muted: true });
+        let codecs: Vec<(&str, bool)> = status.codecs.iter().map(|c| (c.name.as_str(), c.active)).collect();
+        assert_eq!(codecs, [("SBC", false), ("SBC-XQ", true)]);
+        // An empty jack that is chosen all the same is shown: it is where the sound goes.
+        dump[6]["metadata"][0]["value"]["name"] = json!("jack");
+        let status = read_status(&dump);
+        assert_eq!((status.outputs.len(), status.volume.percent, status.codecs.len()), (3, 100, 0));
+        dump[0]["info"]["params"]["EnumRoute"][2]["available"] = json!("yes");
+        assert_eq!(read_status(&dump).outputs.len(), 4);
+    }
+
     #[test]
     fn an_effect_picked_as_the_output_is_its_speaker() {
         assert_eq!(read_status(&dump("speaker_nendang.input", json!(false))).output, Some(Device::laptop()));
@@ -328,7 +506,9 @@ mod tests {
     #[test]
     fn an_empty_or_odd_dump_is_not_a_crash() {
         for odd in [json!([]), json!({}), json!([{"info": null}, 3])] {
-            assert_eq!(read_status(&odd), Status { output: None, effect: None, meter: Meter::default() });
+            let status = read_status(&odd);
+            assert_eq!((status.output, status.effect, status.meter), (None, None, Meter::default()));
+            assert!(status.outputs.is_empty() && status.codecs.is_empty());
         }
     }
 }

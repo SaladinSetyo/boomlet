@@ -13,6 +13,7 @@
 
 - **`audio.py`** records what the stand-in speaker receives. It checks the approved sound within 0.5 dB, that the two-path chain is identical to the original at rest, that moving a control neither clicks nor leaves a gap, that off means untouched, and that headphones are left alone until they are set up. For other outputs it checks that flat gives back the very samples, what bass and space do to each ear, that nothing gets too loud, and that AirPods and a speaker that come and go in the middle of a song each go through their own effect.
 - **`window.py`** uses the window through the accessibility tree and a virtual pointer. After each step it asks the settings file and PipeWire whether it worked, not the window. It takes a picture of each step.
+- **`menu.py`** uses the menu of the output and the commands for it, and asks WirePlumber whether volume, output and codec really changed. There is no Bluetooth without a radio, so `card.py` adds a card, in the words of a real one, to what `pw-dump` says, and makes the output go away and come back when the codec changes.
 - **`trouble.py`** is what goes wrong in real life: a screen that is slow while music plays, odd and very long names, a change that is cut off in the middle, a speaker or PipeWire that goes away and comes back, and files that are broken or cannot be written.
 - **`edges.sh`** covers another laptop, the first start, Indonesian and the light style.
 
@@ -25,6 +26,7 @@ Before a release that touches sound, on the laptop itself:
 - [ ] Music sounds as before; Film and Podcast sound right with a film and a podcast.
 - [ ] Plug in headphones while a song plays: the sound moves there. Unplug them: the laptop's effect is back.
 - [ ] Connect Bluetooth headphones and a speaker, set them up, and connect them again: each has its own sound. Music, Film, Podcast and Space sound right on both.
+- [ ] Change the codec of Bluetooth headphones in the menu while a song plays: it comes back by itself, with its effect.
 - [ ] Restart the laptop: the effect and the settings are there after login.
 - [ ] Suspend and wake: the same.
 - [ ] Drag a handle while a song plays: no clicks.
