@@ -36,7 +36,7 @@ impl BuiltIn {
         }
         let (gains, kick, treble, bass) = match self {
             Self::Music => (MUSIC_GAINS, 7, 4, 5),
-            Self::Film => ([5.0, 7.5, 4.0, -1.0, 5.0, 5.5], 5, 4, 5),
+            Self::Film => ([11.0, 11.0, 4.0, -0.5, 6.0, 7.0], 9, 6, 7),
             Self::Podcast => ([0.0, 6.0, 3.5, -0.5, 4.5, 3.0], 1, 3, 4),
             // Bass 4 is the level that leaves the low band as it is; 0 would take 4.8 dB away.
             Self::Flat => ([0.0; BAND_COUNT], 0, 0, 4),
@@ -115,7 +115,7 @@ mod tests {
         let mut own = vec![];
         let mut s = BuiltIn::Film.settings(Kind::Laptop);
         assert_eq!(matching(&s, &own).as_deref(), Some("Film"));
-        s.kick = 9;
+        s.kick = 2;
         assert_eq!(matching(&s, &own), None);
         put(&mut own, " Late night ", s).unwrap();
         assert_eq!(matching(&s, &own).as_deref(), Some("Late night"));

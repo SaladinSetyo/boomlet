@@ -260,7 +260,7 @@ def main():
     picture("1-music")
 
     press("Film")
-    check(until(lambda: saved().get("bands", [0, 0])[1] == 7.5 and heard(2) == 7.5), "Film: saved, and playing in PipeWire")
+    check(until(lambda: saved().get("bands", [0, 0])[1] == 11 and heard(2) == 11), "Film: saved, and playing in PipeWire")
     press("Podcast")
     check(until(lambda: saved()["kick"] == 1 and heard(2) == 6), "Podcast: saved, and playing in PipeWire")
     picture("2-podcast")

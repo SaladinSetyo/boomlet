@@ -8,6 +8,19 @@ updates:
     groups:
       crates:
         patterns: ["*"]
+    # GTK's crates only work together, and a new series of them or of gettext takes changes in the code. That is done by
+    # hand, in one go.
+    ignore:
+      - dependency-name: "gtk4"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "libadwaita"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "gio"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "glib-build-tools"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "gettext-rs"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
