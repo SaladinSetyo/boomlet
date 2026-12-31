@@ -193,7 +193,7 @@ def main():
     os.chmod(folder, 0o700)
     time.sleep(0.5)
     w.press("Podcast")
-    check(until(lambda: w.saved()["kick"] == 1), "and saves again once it can")
+    check(until(lambda: w.saved()["kick"] == 2), "and saves again once it can")
 
     w.key("Control", "q")
     code = until(lambda: window.poll() is not None and [window.returncode], 5)
