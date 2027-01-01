@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Film and Podcast on Bluetooth and other speakers are new, chosen by ear on a Harman Kardon Onyx Studio 4. In films explosions go deeper and dialogue is clearer; in podcasts voices are warmer. A sound that plays already keeps its settings: pick the preset again to hear the new one.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

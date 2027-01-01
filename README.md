@@ -70,7 +70,7 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 ## Features
 
 - **Sound that [changes with the music](#it-changes-with-the-music)**, on every output.
-- **Presets.** Music, Film and Podcast, a Flat one, and your own. Music was chosen by ear on the laptop and on a Bluetooth speaker.
+- **Presets.** Music, Film and Podcast, a Flat one, and your own. All three were chosen by ear, on the laptop and on a Bluetooth speaker.
 - **An equalizer you can see.** Six handles on the graph, from -12 to 12 dB. The line shows what they do together.
 - **A live wave.** It shows how loud each frequency is right now and never rises above the line. It reads what goes to the speaker, not the microphone, and keeps nothing.
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.

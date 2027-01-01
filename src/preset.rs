@@ -47,8 +47,10 @@ impl BuiltIn {
     /// Headphones and speakers have bass and treble of their own, so most of these are light touches.
     fn outside(self, kind: Kind) -> Settings {
         let (gains, kick, treble, bass, space) = match self {
-            // Chosen by ear on a box that plays from 50 Hz.
+            // The three for speakers were chosen by ear on a box that plays from 50 Hz.
             Self::Music if kind == Kind::Speakers => ([3.3, 5.6, -1.0, 0.5, 1.5, 2.0], 10, 6, 7, 3),
+            Self::Film if kind == Kind::Speakers => ([4.5, 2.0, -1.5, 1.0, 3.0, 0.5], 8, 2, 7, 8),
+            Self::Podcast if kind == Kind::Speakers => ([-1.5, 2.0, 0.0, 0.5, 2.0, 0.0], 0, 1, 2, 1),
             Self::Music => ([2.0, 1.0, -0.5, 0.0, 1.0, 2.0], 3, 2, 3, 3),
             Self::Film => ([2.0, 0.5, -0.5, 0.5, 2.0, 1.0], 2, 2, 4, 6),
             Self::Podcast => ([-4.0, -1.5, -0.5, 1.0, 2.5, 0.0], 0, 1, 0, 2),

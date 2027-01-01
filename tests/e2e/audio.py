@@ -336,6 +336,13 @@ def box():
     quiet, loud = (tone(play(level * low, name), 62) - db(level) for name, level in (("soft", 0.05), ("full", 0.5)))
     check(1 < quiet - loud < 8, f"a quiet song gets {quiet - loud:.1f} dB more bass than a loud one")
 
+    # A rumble lower than the box can play, with someone talking over it.
+    sh(BOOMLET, "preset", "film")
+    talk = 0.05 * np.sin(2 * np.pi * 1000 * t)
+    alone, y = tone(play(talk, "talk"), 1000), play(talk + 0.5 * np.sin(2 * np.pi * 32 * t), "scene")
+    check(tone(y, 64) > -18, f"Film: a 32 Hz rumble is heard at 64 Hz ({tone(y, 64):.0f} dB)")
+    check(abs(tone(y, 1000) - alone) < 1, f"Film: a voice over that rumble keeps its level ({tone(y, 1000) - alone:+.1f} dB)")
+
     for control in ("kick", "treble", "bass", "space"):
         sh(BOOMLET, control, "10")
     sh(BOOMLET, "band", "60", "12")

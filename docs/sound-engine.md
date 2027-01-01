@@ -90,12 +90,15 @@ It takes about half again as much processor time as the laptop's chain, whatever
 
 | | 60 | 150 | 400 | 1k | 2.4k | 15k | Kick | Treble | Bass | Space |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Music | 2 | 1 | -0.5 | 0 | 1 | 2 | 3 | 2 | 3 | 3 |
-| Film | 2 | 0.5 | -0.5 | 0.5 | 2 | 1 | 2 | 2 | 4 | 6 |
-| Podcast | -4 | -1.5 | -0.5 | 1 | 2.5 | 0 | 0 | 1 | 0 | 2 |
+| Music, speakers | 3.3 | 5.6 | -1 | 0.5 | 1.5 | 2 | 10 | 6 | 7 | 3 |
+| Film, speakers | 4.5 | 2 | -1.5 | 1 | 3 | 0.5 | 8 | 2 | 7 | 8 |
+| Podcast, speakers | -1.5 | 2 | 0 | 0.5 | 2 | 0 | 0 | 1 | 2 | 1 |
+| Music, headphones | 2 | 1 | -0.5 | 0 | 1 | 2 | 3 | 2 | 3 | 3 |
+| Film, headphones | 2 | 0.5 | -0.5 | 0.5 | 2 | 1 | 2 | 2 | 4 | 6 |
+| Podcast, headphones | -4 | -1.5 | -0.5 | 1 | 2.5 | 0 | 0 | 1 | 0 | 2 |
 | Flat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Music on speakers is its own: 3.3, 5.6, -1, 0.5, 1.5, 2 with kick 10, treble 6, bass 7 and space 3. It was chosen by ear on a Harman Kardon Onyx Studio 4, with hip-hop, R&B, soul, pop and dance music. The others are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
+The three for speakers were chosen by ear on a Harman Kardon Onyx Studio 4: Music with hip-hop, R&B, soul, pop and dance music, Film and Podcast from three versions each, with a film and a podcast playing. The ones for headphones are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
 
 ### Bass for a speaker in a box
 
@@ -115,6 +118,17 @@ A box with two 75 mm woofers plays down to about 50 Hz. Much of today's music ha
 | Voice while a kick plays | -3.4 dB | +0.9 dB |
 
 The songs in these numbers are made by a program, with the bass notes and density measured from the real ones, and the speaker is a model of a box that plays from 50 Hz. The decisions were made by ear on the real one.
+
+Film uses the same bass for the low end of an explosion, and Podcast hardly any of it. Each number is the change from the original, after the speech is brought back to its own loudness:
+
+| On speakers | Explosion, 50 to 110 Hz | Speech, 1 to 4 kHz | Chest of a low voice, 90 to 250 Hz |
+|---|---|---|---|
+| Film | +9.2 dB | +1.3 dB | +2.5 dB |
+| Film until 0.4.0 | +5.2 dB | +0.9 dB | +1.2 dB |
+| Podcast | +1.9 dB | -0.2 dB | +1.0 dB |
+| Podcast until 0.4.0 | -0.8 dB | +2.4 dB | -1.2 dB |
+
+The voices come from a speech program and are shaped to the average spectrum of human speech. The explosion is a 32 Hz tone under noise.
 
 An effect that an older Boomlet wrote does not have these filters. Opening the window or changing something in the terminal writes it again with the same settings, and the sound pauses once.
 
