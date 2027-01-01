@@ -31,6 +31,18 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2027-01-01">
+      <description>
+        <p>Bass that listens to the song, on Bluetooth and other speakers.</p>
+        <ul>
+          <li>Notes too low for the speaker are played an octave up</li>
+          <li>A kick gets room in a loud song, and a quiet song gets more bass</li>
+          <li>Voices stay in front</li>
+          <li>Music for speakers is new, chosen by ear</li>
+        </ul>
+        <p>Headphones and the laptop's speaker sound as before.</p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-12-31">
       <description>
         <p>Film and Podcast, chosen by ear.</p>

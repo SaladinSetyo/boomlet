@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- Bluetooth and other speakers have a bass of their own, which listens to the song. Notes too low for the speaker are played an octave up, a kick gets room in a loud song, a quiet song gets more bass, and voices stay in front.
+
+### Changed
+
+- Music on speakers is new, chosen by ear on a Harman Kardon Onyx Studio 4. A sound you set yourself keeps its settings, but it is played with the new bass.
+- The first time you open Boomlet with a speaker that is set up already, the sound pauses for a moment while the new filters are loaded.
+
+Headphones and the laptop's speaker sound as before.
+
 ## [0.3.2] - 2026-12-31
 
 ### Changed

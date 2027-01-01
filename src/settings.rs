@@ -225,7 +225,7 @@ impl Settings {
     fn outside_levels(&self) -> Vec<(String, f64)> {
         let (k, t, s) = (f64::from(self.kick), f64::from(self.treble), f64::from(self.space));
         let (worn, apart) = if self.kind == Kind::Headphones { (s, 0.0) } else { (0.0, s) };
-        let parts = [
+        let mut parts = vec![
             ("shaped", if self.is_untouched() { 0.0 } else { FULL }),
             ("kick", 0.1 * k),
             ("snap", 0.05 * (k + t)),
@@ -233,6 +233,10 @@ impl Settings {
             ("room", 0.02 * worn),
             ("wide", 0.05 * apart),
         ];
+        if self.kind == Kind::Speakers {
+            let b = f64::from(self.bass);
+            parts.extend([("deep", 0.37 * b), ("lift", 0.05 * b)]);
+        }
         parts.iter().map(|(name, value)| (format!("{name}:Add"), *value)).collect()
     }
 }

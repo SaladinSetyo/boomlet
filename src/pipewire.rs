@@ -1,6 +1,6 @@
 //! Talks to PipeWire through its own command line tools, which every system that runs the effect already has.
 
-use crate::device::Device;
+use crate::device::{Device, Kind};
 use crate::settings::{Path, Settings};
 use crate::spectrum::meter_name;
 use serde_json::Value;
@@ -47,6 +47,15 @@ pub struct Effect {
     pub enabled: bool,
     /// The filter controls as they are now, as `node:Control` and value.
     pub controls: HashMap<String, f64>,
+}
+
+impl Effect {
+    /// Whether an older Boomlet wrote the file this effect was started from, so that filters are missing that these
+    /// settings need. The laptop's own chain has not changed since the first version.
+    pub fn is_behind(&self, settings: &Settings) -> bool {
+        settings.kind != Kind::Laptop
+            && settings.level_controls().iter().any(|(name, _)| !self.controls.contains_key(name))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -389,7 +398,6 @@ fn switched_off(objects: &[Value]) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::chain::SPEAKER;
-    use crate::device::Kind;
     use serde_json::json;
 
     fn dump(default: &str, disabled: Value) -> Value {
@@ -502,6 +510,18 @@ mod tests {
             read_controls(&node),
             HashMap::from([("eq1L:Gain".to_owned(), 6.7), ("swapL:Gain 1".to_owned(), 1.0)])
         );
+    }
+
+    #[test]
+    fn an_effect_without_the_newest_filters_is_behind() {
+        let settings = |kind| Settings { kind, ..Settings::default() };
+        let has =
+            |kind| Effect { node: 1, enabled: true, controls: settings(kind).level_controls().into_iter().collect() };
+        // Until 0.3.2 a speaker had what headphones have.
+        assert!(has(Kind::Headphones).is_behind(&settings(Kind::Speakers)));
+        assert!(!has(Kind::Speakers).is_behind(&settings(Kind::Speakers)));
+        assert!(!has(Kind::Headphones).is_behind(&settings(Kind::Headphones)));
+        assert!(!Effect { node: 1, enabled: true, controls: HashMap::new() }.is_behind(&settings(Kind::Laptop)));
     }
 
     #[test]

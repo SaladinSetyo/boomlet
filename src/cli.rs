@@ -239,9 +239,8 @@ fn work(words: &[&str]) -> Result<ExitCode, Error> {
             return Ok(ExitCode::SUCCESS);
         }
         ["setup"] => {
-            if known.is_none() {
-                store::save(&device, &now)?;
-            }
+            // Also when it is there already: the file may be from an older version.
+            store::save(&device, &now)?;
             return restart(&device);
         }
         ["remove"] if !device.is_laptop() => {
@@ -264,7 +263,11 @@ fn work(words: &[&str]) -> Result<ExitCode, Error> {
     // Saved first: even if the effect is not running now, the next login uses it.
     store::save(&device, &next)?;
     let status = status?;
-    pipewire::apply(status.effect.as_ref().ok_or(Error::NotLoaded)?, &next)?;
+    let effect = status.effect.as_ref().ok_or(Error::NotLoaded)?;
+    if effect.is_behind(&next) {
+        return restart(&device);
+    }
+    pipewire::apply(effect, &next)?;
     show(&device, &next, &status);
     Ok(ExitCode::SUCCESS)
 }

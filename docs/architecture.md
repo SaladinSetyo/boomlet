@@ -49,6 +49,8 @@ flowchart LR
 
 An output with a plug is listed only while the card says something is in it. A codec is a profile of the Bluetooth device; the list shows what this PipeWire was built with and the device agrees to, so AAC is missing on Debian and Kali, whose packages leave it out. The output goes away for a few seconds while the codec changes. The worker waits for it, so the window does not jump to the laptop and back.
 
+**A file from an older version is renewed when Boomlet is used.** A package cannot restart a service of someone who is logged in. So the running effect is compared with the controls that the settings need, and if some are missing, the file is written again and the service started. That happens in the window or with a change in the terminal, never by only asking for the status.
+
 **A new output is left alone.** Until it is set up it plays untouched, and once it is, it starts flat. Good headphones do not need what a small speaker needs, and nobody asked for it.
 
 **Names.** The effect of another output is called `boomlet_` and eight digits made from the output's name. The output's own name is not in it, because other programs look for that name to find the real one. Headphones are told from speakers by what the device says about itself; when that is wrong, the menu under its name puts it right.

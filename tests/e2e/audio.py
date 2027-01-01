@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sound tests, run inside sandbox.sh: what the speaker stand-in receives is measured, not assumed.
 
-  audio.py BOOMLET [baseline|identical|live|switch|outside|moving ...]
+  audio.py BOOMLET [baseline|identical|live|switch|outside|box|moving ...]
 """
 import json, os, subprocess, sys, tempfile, time, warnings
 import numpy as np
@@ -290,6 +290,76 @@ def outside():
     check(peak < -45, f"from flat to other sounds and back: the sharpest click is {peak:.0f} dB{tries}")
 
 
+def box():
+    """A speaker in a box: bass it cannot play is heard an octave up, and loud bass does not push a voice away."""
+    connect(BOX, "Box")
+    time.sleep(0.5)
+    sh(BOOMLET, "setup")
+    check("on | Box | Flat" in sh(BOOMLET, "status"), "a speaker: set up, and flat to begin with")
+    t = np.arange(SR * 4) / SR
+
+    def play(x, name):
+        src = write(name, x)
+        rec = Recorder(BOX, f"rec_{name}{len(os.listdir(TMP))}")
+        sh("pw-play", src)
+        y = rec.stop()[:, 0]
+        return y[np.flatnonzero(abs(y) > 1e-4)[0]:]
+
+    def tone(y, hz, seconds=(1.5, 3.5)):
+        """Loudness of one tone, in dB."""
+        part = y[int(SR * seconds[0]):int(SR * seconds[1])]
+        return db(2 * abs((part * np.hanning(len(part)) * 2 * np.exp(-2j * np.pi * hz * np.arange(len(part)) / SR)).mean()))
+    noise = np.clip(np.random.default_rng(1).standard_normal(SR * 4) * 0.75, -1, 1)
+
+    def difference():
+        a, b = align(noise, play(noise, "flat"))
+        end = len(a) - SR // 20
+        return db(abs(a - b)[:end].max()) if end > SR * 3 else 0.0
+    off, tries = steady(difference, lambda off: off < -100)
+    check(off < -100, f"flat: full-scale noise comes out as it went in, the largest difference is {off:.0f} dB{tries}")
+
+    sh(BOOMLET, "preset", "music")
+    deep = 0.5 * np.sin(2 * np.pi * 39 * t)
+    y = play(deep, "deep")
+    check(tone(y, 78) > -18 and tone(y, 78) > tone(y, 156) + 10, f"Music: a 39 Hz note is heard at 78 Hz ({tone(y, 78):.0f} dB), with little above it ({tone(y, 156):.0f} dB)")
+    y = play(0.5 * np.sin(2 * np.pi * 110 * t), "high")
+    check(tone(y, 220) < -40, f"a note it can play is left at its pitch ({tone(y, 220):.0f} dB an octave up)")
+
+    # A voice alone, and the same voice under bass hits as loud as they come.
+    voice = 0.15 * np.sin(2 * np.pi * 1000 * t)
+    hits = 0.8 * np.sin(2 * np.pi * 52 * t) * np.exp(-5 * ((t * 2) % 1))
+    alone, under = tone(play(voice, "voice"), 1000), tone(play(voice + hits, "under"), 1000)
+    check(abs(alone - under) < 1.5, f"a voice under loud bass keeps its level ({under - alone:+.1f} dB)")
+
+    # The same bass in a quiet and in a loud song.
+    low = np.sin(2 * np.pi * 62 * t)
+    quiet, loud = (tone(play(level * low, name), 62) - db(level) for name, level in (("soft", 0.05), ("full", 0.5)))
+    check(1 < quiet - loud < 8, f"a quiet song gets {quiet - loud:.1f} dB more bass than a loud one")
+
+    for control in ("kick", "treble", "bass", "space"):
+        sh(BOOMLET, control, "10")
+    sh(BOOMLET, "band", "60", "12")
+    y = play(np.clip(noise + deep * 2, -1, 1), "most")
+    check(abs(y).max() <= 1, f"everything turned up: the loudest sample is {db(abs(y).max()):.1f} dB")
+
+    src = write("steady", 0.3 * np.sin(2 * np.pi * 110 * t))
+
+    def click():
+        sh(BOOMLET, "preset", "flat")
+        rec, p = Recorder(BOX, f"rec_steady{len(os.listdir(TMP))}"), subprocess.Popen(["pw-play", src])
+        time.sleep(1)
+        for step in (["preset", "music"], ["bass", "2"], ["preset", "film"], ["preset", "flat"], ["preset", "music"]):
+            sh(BOOMLET, *step)
+            time.sleep(0.1)
+        p.wait()
+        y = rec.stop()[:, 0]
+        on = np.flatnonzero(abs(y) > 1e-3)
+        bright = sosfiltfilt(butter(4, 3000, "high", fs=SR, output="sos"), y)
+        return db(abs(bright[on[0] + SR // 4:on[-1] - SR // 4]).max())
+    peak, tries = steady(click, lambda peak: peak < -45)
+    check(peak < -45, f"from one sound to another and back: the sharpest click is {peak:.0f} dB{tries}")
+
+
 def moving():
     """Outputs that come and go in the middle of a song, each with its own sound."""
     subprocess.run([sys.executable, "-I", KERAS, "buat", os.path.join(TMP, "song.wav")], check=True)
@@ -348,6 +418,6 @@ def conf_files():
     return [os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("boomlet_")]
 
 
-for name in sys.argv[2:] or ["baseline", "identical", "live", "switch", "outside", "moving"]:
+for name in sys.argv[2:] or ["baseline", "identical", "live", "switch", "outside", "box", "moving"]:
     globals()[name]()
 sys.exit(1 if failures else 0)

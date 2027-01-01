@@ -13,7 +13,7 @@
 
 Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.3.2.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
+> **Status: 0.4.0.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>
@@ -46,6 +46,7 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 - **A live wave.** It shows how loud each frequency is right now and never rises above the line. It reads what goes to the speaker, not the microphone, and keeps nothing.
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.
 - **A sound for every output.** The window follows what plays: the laptop, headphones, a Bluetooth speaker, a screen. Each keeps its own settings and gets them back when it is connected again. Until you set one up, it plays exactly as before.
+- **Bass that listens, on Bluetooth speakers.** Notes that are too low for the box are played an octave up, a kick gets room in a loud song, and the voice stays in front.
 - **Space**, for headphones and speakers. On headphones the sound leaves your head and comes from in front of you; on speakers it gets wider than the box.
 - **Volume, output and Bluetooth codec** in one menu, under the name of what plays. It is the same volume the keyboard changes, and only outputs that are plugged in are listed.
 - **Changes without a click or a gap**, while the music plays.
