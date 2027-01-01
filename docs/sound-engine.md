@@ -79,7 +79,7 @@ Other outputs have bass and treble of their own, so their chain has none of what
 |---|---|
 | Kick `k` | hits by `0.1k` of what is found, at most +60% at 10; presence `0.15k` dB |
 | Treble `t` | air `0.8t` dB, presence `0.2t` dB; onsets with kick, `0.05 (k + t)` |
-| Bass `b` | `0.8b` dB; on speakers also the octave `0.37b` and the lift of quiet songs `0.05b` |
+| Bass `b` | `0.8b` dB; on speakers also the octave `0.37b` and the lift of quiet songs `0.05b`; on headphones the octave `0.9 (b - 4)` from 5 up |
 | Space `s` | headphones: crossfeed `0.045s`, reflections `0.02s`; speakers: difference `0.05s` |
 
 It takes about half again as much processor time as the laptop's chain, whatever the settings, and none while nothing plays.
@@ -94,11 +94,11 @@ It takes about half again as much processor time as the laptop's chain, whatever
 | Film, speakers | 4.5 | 2 | -1.5 | 1 | 3 | 0.5 | 8 | 2 | 7 | 8 |
 | Podcast, speakers | -1.5 | 2 | 0 | 0.5 | 2 | 0 | 0 | 1 | 2 | 1 |
 | Music, headphones | 2 | 1 | -0.5 | 0 | 1 | 2 | 3 | 2 | 3 | 3 |
-| Film, headphones | 2 | 0.5 | -0.5 | 0.5 | 2 | 1 | 2 | 2 | 4 | 6 |
-| Podcast, headphones | -4 | -1.5 | -0.5 | 1 | 2.5 | 0 | 0 | 1 | 0 | 2 |
+| Film, headphones | 6 | 4 | -1.5 | 1.5 | 3.5 | 3.5 | 10 | 6 | 9 | 10 |
+| Podcast, headphones | -1 | 0.5 | 0.5 | 1 | 2.5 | 1 | 1 | 3 | 1 | 6 |
 | Flat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-The three for speakers were chosen by ear on a Harman Kardon Onyx Studio 4: Music with hip-hop, R&B, soul, pop and dance music, Film and Podcast from three versions each, with a film and a podcast playing. The ones for headphones are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
+The three for speakers were chosen by ear on a Harman Kardon Onyx Studio 4: Music with hip-hop, R&B, soul, pop and dance music, Film and Podcast from three versions each, with a film and a podcast playing. Film and Podcast for headphones were chosen the same way on AirPods Pro. Music for headphones is a starting point, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
 
 ### Bass for a speaker in a box
 
@@ -130,11 +130,27 @@ Film uses the same bass for the low end of an explosion, and Podcast hardly any 
 
 The voices come from a speech program and are shaped to the average spectrum of human speech. The explosion is a 32 Hz tone under noise.
 
+### Bass on headphones
+
+Headphones play the lowest notes themselves, so they had none of this until 0.4.0. Then Film was compared on both, with the same explosion, and the headphones had less punch and sounded less round. The numbers said why. What was added to the bass was paid for by turning everything down, and when the explosion came the limiter pushed the treble and the voices down with it. So from bass 5 up, and fully from bass 8, headphones have three of the six:
+
+1. **An octave up**, as above. An ear hears 64 Hz far better than 32 Hz. In exchange there is less below 42 Hz, which took up most of the room.
+2. **The beater** of a kick or a blow gets louder with it.
+3. **The voice comes first.** When the limiter has to act, everything but the bass gives way by a fifth of what the bass does.
+
+| Film, compared with the original | Explosion, 52 to 110 Hz | Explosion, above 6 kHz | First 30 ms of a blow, 1.5 to 8 kHz | Speech, 1 to 4 kHz |
+|---|---|---|---|---|
+| On a speaker | +9.2 dB | +4.5 dB | +4.0 dB | +1.3 dB |
+| On headphones, equalizer alone | +2.4 dB | -0.4 dB | +1.5 dB | +1.2 dB |
+| On headphones | +10.7 dB | +4.2 dB | +6.2 dB | +1.7 dB |
+
+Up to bass 4 nothing of this is heard: Music and Podcast differ from 0.4.0 by less than -140 dB.
+
 An effect that an older Boomlet wrote does not have these filters. Opening the window or changing something in the terminal writes it again with the same settings, and the sound pauses once.
 
 ## Lessons
 
-- A slow filter is not what it says. PipeWire counts with 32 bits, and a biquad at 2.5 Hz is off by almost half. The chain for the laptop and for headphones was tuned with that, so it stays; the one for speakers uses two filters of one step each, which are exact.
+- A slow filter is not what it says. PipeWire counts with 32 bits, and a biquad at 2.5 Hz is off by almost half. The kick of the laptop and of headphones was tuned with that, so it stays; the one for speakers uses two filters of one step each, which are exact.
 - To make room for bass, do not turn everything down. That was louder on paper and sounded buried.
 
 - One limiter for the whole range fails: heavy bass then pushes kick and treble down. The ranges have their own.

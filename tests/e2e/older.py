@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""After an update: a speaker whose effect was written by an older Boomlet gets the new filters, with the same settings,
-inside sandbox.sh and screen.sh.
+"""After an update: headphones and speakers whose effect was written by an older Boomlet get the new filters, with the same
+settings, inside sandbox.sh and screen.sh.
 
   older.py BOOMLET PICTURES
 """
@@ -23,50 +23,58 @@ def file_of(sink):
     return next(f for f in glob.glob(FOLDER + "/boomlet_*.conf") if sink in open(f).read())
 
 
-def go_back():
-    """Until 0.3.2 a speaker had the filters that headphones have. So the headphones' file is made into the speaker's."""
-    ours, theirs = file_of(BOX), file_of(PODS)
-    name = lambda path: os.path.basename(path)[:-len(".conf")]
-    old = open(theirs).read().replace(PODS, BOX).replace("AirPods Pro", "Box").replace(name(theirs), name(ours)).replace('"headphones"', '"speakers"')
-    with open(ours, "w") as f:
+def go_back(sink, called):
+    """What an older version wrote is known by a control that is missing. Here it has another name."""
+    path = file_of(sink)
+    new = open(path).read()
+    old = new.replace(" name = deep ", " name = before ").replace('"deep:', '"before:')
+    assert old != new
+    with open(path, "w") as f:
         f.write(old)
     subprocess.run(["systemctl", "--user", "restart", "filter-chain.service"])
-    until(lambda: effect_of("Box") and "deep:Add" not in effect_of("Box"))
+    until(lambda: effect_of(called) and not is_new(called))
 
 
-def is_new():
-    return "deep:Add" in (effect_of("Box") or {})
+def is_new(called):
+    return "deep:Add" in (effect_of(called) or {})
+
+
+def service():
+    return open(os.environ["BOOMLET_SANDBOX"] + "/effect.pid").read()
 
 
 for sink, called in ((PODS, "AirPods Pro"), (BOX, "Box")):
     connect(sink, called)
     time.sleep(0.5)
     boomlet("setup")
-choose(PODS)
-time.sleep(0.5)
-boomlet("preset", "film")
-boomlet("space", "4")
-pods = open(file_of(PODS)).read()
-choose(BOX)
-time.sleep(0.5)
+    boomlet("preset", "podcast")
+    boomlet("space", "4")
 
-go_back()
-check(not is_new() and "space 4" in boomlet("status") and not is_new(), "(a file from an older version is loaded, and looking changes nothing)")
-boomlet("kick", "5")
-check(is_new() and "kick 5  treble 2  bass 4  space 4" in boomlet("status"), "a change in the terminal brings the new filters, and the other settings stay")
+kick = {"AirPods Pro": "kick 1  treble 3  bass 1  space 4", "Box": "kick 0  treble 1  bass 2  space 4"}
+for sink, called, other in ((PODS, "AirPods Pro", BOX), (BOX, "Box", PODS)):
+    print(f"{called}:")
+    choose(sink)
+    time.sleep(0.5)
+    untouched = open(file_of(other)).read()
 
-go_back()
-window = subprocess.Popen([w.BOOMLET], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-check(until(is_new, 12), "so does opening the window")
-check("kick 2  treble 2  bass 4  space 4" in boomlet("status"), "with the settings that were there")
-began = subprocess.run(["sh", "-c", "cat $BOOMLET_SANDBOX/effect.pid"], capture_output=True, text=True).stdout
-time.sleep(5)
-check(began == subprocess.run(["sh", "-c", "cat $BOOMLET_SANDBOX/effect.pid"], capture_output=True, text=True).stdout, "once, and not again")
-window.terminate()
-window.wait()
+    go_back(sink, called)
+    check(not is_new(called) and "space 4" in boomlet("status") and not is_new(called), "(a file from an older version is loaded, and looking changes nothing)")
+    boomlet("kick", "5")
+    check(is_new(called) and "kick 5" + kick[called][6:] in boomlet("status"), "a change in the terminal brings the new filters, and the other settings stay")
+    boomlet("kick", kick[called][5])
 
-go_back()
-boomlet("setup")
-check(until(is_new), "and so does setting it up again")
-check(open(file_of(PODS)).read() == pods, "the headphones' own file was not touched")
+    go_back(sink, called)
+    window = subprocess.Popen([w.BOOMLET], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    check(until(lambda: is_new(called), 12), "so does opening the window")
+    check(kick[called] in boomlet("status"), "with the settings that were there")
+    began = service()
+    time.sleep(3)
+    check(began == service(), "once, and not again")
+    window.terminate()
+    window.wait()
+
+    go_back(sink, called)
+    boomlet("setup")
+    check(until(lambda: is_new(called)), "and so does setting it up again")
+    check(open(file_of(other)).read() == untouched, "the file of the other output was not touched")
 raise SystemExit(1 if w.failures else 0)

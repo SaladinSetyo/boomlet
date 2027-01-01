@@ -236,6 +236,16 @@ impl Settings {
         if self.kind == Kind::Speakers {
             let b = f64::from(self.bass);
             parts.extend([("deep", 0.37 * b), ("lift", 0.05 * b)]);
+        } else {
+            // Nothing of this up to bass 4, all of it from 8, and more of the octave up to 10.
+            let over = (f64::from(self.bass) - 4.0).max(0.0);
+            let full = (over / 4.0).min(1.0);
+            parts.extend([
+                ("deep", 0.9 * over),
+                ("floor", 0.8 * full * full),
+                ("beat", 1.2 * full),
+                ("share", 0.8 * full),
+            ]);
         }
         parts.iter().map(|(name, value)| (format!("{name}:Add"), *value)).collect()
     }
@@ -329,6 +339,18 @@ mod tests {
                 assert_eq!(value, if name.contains("Mult") { 1.0 } else { 0.0 }, "{name}");
             }
             assert!(s.is_untouched());
+        }
+    }
+
+    #[test]
+    fn headphones_get_the_octave_from_bass_5_up() {
+        let level = |bass, name: &str| {
+            let levels = Settings { bass, ..Settings::start(Kind::Headphones) }.level_controls();
+            levels.into_iter().find(|(n, _)| n == name).unwrap().1
+        };
+        for name in ["deep:Add", "floor:Add", "beat:Add", "share:Add"] {
+            assert_eq!(level(4, name), 0.0, "{name}");
+            assert!(level(5, name) > 0.0 && level(8, name) > level(5, name), "{name}");
         }
     }
 

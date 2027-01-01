@@ -2,11 +2,18 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2027-01-02
+
+### Added
+
+- Headphones have bass that listens, too. From bass 5 up the deepest notes are heard an octave higher as well, a kick's beater rises with it, and when there is no room left the bass gives way before voices do. Up to bass 4 headphones sound as before.
 
 ### Changed
 
-- Film and Podcast on Bluetooth and other speakers are new, chosen by ear on a Harman Kardon Onyx Studio 4. In films explosions go deeper and dialogue is clearer; in podcasts voices are warmer. A sound that plays already keeps its settings: pick the preset again to hear the new one.
+- Film and Podcast are new on speakers and on headphones, chosen by ear on a Harman Kardon Onyx Studio 4 and on AirPods Pro. In films explosions are deep and round and dialogue stays clear; in podcasts voices are warmer. A sound that plays already keeps its settings: pick the preset again to hear the new one.
+- The first time you open Boomlet with headphones that are set up already, the sound pauses for a moment while the new filters are loaded.
+
+Music, and everything on the laptop's speaker, sound as before.
 
 ## [0.4.0] - 2027-01-01
 

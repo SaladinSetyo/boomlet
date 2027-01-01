@@ -517,8 +517,12 @@ mod tests {
         let settings = |kind| Settings { kind, ..Settings::default() };
         let has =
             |kind| Effect { node: 1, enabled: true, controls: settings(kind).level_controls().into_iter().collect() };
-        // Until 0.3.2 a speaker had what headphones have.
-        assert!(has(Kind::Headphones).is_behind(&settings(Kind::Speakers)));
+        // Until 0.3.2 speakers had none of this, and until 0.4.0 headphones had none.
+        for kind in [Kind::Headphones, Kind::Speakers] {
+            let mut old = has(kind);
+            old.controls.remove("deep:Add");
+            assert!(old.is_behind(&settings(kind)));
+        }
         assert!(!has(Kind::Speakers).is_behind(&settings(Kind::Speakers)));
         assert!(!has(Kind::Headphones).is_behind(&settings(Kind::Headphones)));
         assert!(!Effect { node: 1, enabled: true, controls: HashMap::new() }.is_behind(&settings(Kind::Laptop)));
