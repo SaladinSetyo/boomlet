@@ -1,6 +1,6 @@
 # Sound engine
 
-There are two chains: one for the laptop's speaker, and one for [everything else](#headphones-and-speakers).
+There are two chains: one for the laptop's speaker, and one for [everything else](#headphones-and-speakers). On speakers the second one has [a bass of its own](#bass-for-a-speaker-in-a-box).
 
 ## The chain of the laptop's speaker
 
@@ -66,7 +66,7 @@ Music, measured with `legacy/alat-uji/keras.py`. `make e2e` fails when a number 
 
 ## Headphones and speakers
 
-Other outputs have bass and treble of their own, so their chain has none of what only a small speaker needs: nothing is cut below 65 Hz, no bass is replaced by harmonics, and held bass is not held back. What it has:
+Other outputs have bass and treble of their own, so their chain has none of what only a laptop needs. What it has:
 
 1. **The same six bands**, then bass (a shelf below 130 Hz), presence at 3600 Hz and air above 7000 Hz. All of it exists twice, as on the laptop, so every tone control changes without a click.
 2. **Kick and onsets**, found 10 ms ahead in the same way, but gentler.
@@ -79,7 +79,7 @@ Other outputs have bass and treble of their own, so their chain has none of what
 |---|---|
 | Kick `k` | hits by `0.1k` of what is found, at most +60% at 10; presence `0.15k` dB |
 | Treble `t` | air `0.8t` dB, presence `0.2t` dB; onsets with kick, `0.05 (k + t)` |
-| Bass `b` | `0.8b` dB |
+| Bass `b` | `0.8b` dB; on speakers also the octave `0.37b` and the lift of quiet songs `0.05b` |
 | Space `s` | headphones: crossfeed `0.045s`, reflections `0.02s`; speakers: difference `0.05s` |
 
 It takes about half again as much processor time as the laptop's chain, whatever the settings, and none while nothing plays.
@@ -95,9 +95,33 @@ It takes about half again as much processor time as the laptop's chain, whatever
 | Podcast | -4 | -1.5 | -0.5 | 1 | 2.5 | 0 | 0 | 1 | 0 | 2 |
 | Flat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-These are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
+Music on speakers is its own: 3.3, 5.6, -1, 0.5, 1.5, 2 with kick 10, treble 6, bass 7 and space 3. It was chosen by ear on a Harman Kardon Onyx Studio 4, with hip-hop, R&B, soul, pop and dance music. The others are starting points, made with test signals and not yet by ear. Presets you save on headphones can be used on speakers and the other way round, but not on the laptop, and the laptop's not on them: what makes the laptop full would overwhelm anything else.
+
+### Bass for a speaker in a box
+
+A box with two 75 mm woofers plays down to about 50 Hz. Much of today's music has its bass below that: the strongest notes of "ZEZE" are at 38 to 40 Hz. And it is so loud already that an equalizer has no room: on a song as dense as that, kick 10 and bass 7 came out no louder than the original, because the limiter took away what the equalizer added. So on speakers everything below 200 Hz goes its own way, and it listens to the song:
+
+1. **Out with what cannot be heard.** Below 42 Hz the sound is cut. It moved the woofers and filled up the limiter, and nobody heard it.
+2. **An octave up.** What is between 26 and 50 Hz becomes the same note an octave higher, where the box is strong. It follows the note's own loudness and the kick, and stops at a limit, so a song with only low notes does not get twice the bass of another.
+3. **A kick that hits and does not swell.** The kick is turned up around 60 Hz, not around 145 Hz, and there is less of that range whenever it is loud already. The beater, above 2200 Hz, gets louder with its kick.
+4. **Room for the next kick.** Held bass above half of full scale is turned down, slowly enough that the start of a note gets through.
+5. **More while a song is quiet.** Below an average level of 0.15 the bass rises, by up to 35% at bass 7, and goes back by itself when the song gets loud.
+6. **The voice comes first.** When the limiter has to act, it turns the bass down in full and everything else by less than a third of that.
+
+| Like "Heart & Mind", compared with the original | Only an octave up | All six |
+|---|---|---|
+| Bass against the voice | +10.1 dB | +7.6 dB |
+| Kick from 105 to 220 Hz | +7.0 dB | +4.8 dB |
+| Voice while a kick plays | -3.4 dB | +0.9 dB |
+
+The songs in these numbers are made by a program, with the bass notes and density measured from the real ones, and the speaker is a model of a box that plays from 50 Hz. The decisions were made by ear on the real one.
+
+An effect that an older Boomlet wrote does not have these filters. Opening the window or changing something in the terminal writes it again with the same settings, and the sound pauses once.
 
 ## Lessons
+
+- A slow filter is not what it says. PipeWire counts with 32 bits, and a biquad at 2.5 Hz is off by almost half. The chain for the laptop and for headphones was tuned with that, so it stays; the one for speakers uses two filters of one step each, which are exact.
+- To make room for bass, do not turn everything down. That was louder on paper and sounded buried.
 
 - One limiter for the whole range fails: heavy bass then pushes kick and treble down. The ranges have their own.
 - Better numbers are not always better sound. Presets are decided by ear.

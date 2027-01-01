@@ -1,3 +1,11 @@
+boomlet (0.4.0) unstable; urgency=medium
+
+  * Speakers have a bass of their own that follows the song.
+  * Music on speakers is chosen by ear.
+  * An effect from an older version is brought up to date when Boomlet is used.
+
+ -- Saladin <234761924+SaladinSetyo@users.noreply.github.com>  Fri, 01 Jan 2027 23:30:00 +0700
+
 boomlet (0.3.2) unstable; urgency=medium
 
   * Film and Podcast on the laptop's speaker are chosen by ear.

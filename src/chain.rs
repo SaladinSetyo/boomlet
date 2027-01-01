@@ -6,7 +6,7 @@
 //! is not heard, and the sound then fades over to it. At rest one copy counts for 1 and the other for 0, which leaves
 //! every sample as it was. Change the sound only together with a listening test (see `docs/sound-engine.md`).
 
-use crate::device::Device;
+use crate::device::{Device, Kind};
 use crate::settings::{Path, Settings, Shape, BANDS};
 use serde_json::{json, Value};
 
@@ -25,6 +25,8 @@ type Controls<'a> = &'a [(&'a str, f64)];
 /// Four decimals on purpose: these are the digits of the approved sound.
 #[allow(clippy::approx_constant)]
 const BUTTERWORTH: f64 = 0.7071;
+/// What the effects run at.
+const RATE: f64 = 48000.0;
 const DELAY: &str = "\"max-delay\" = 0.03";
 
 struct Graph {
@@ -99,6 +101,38 @@ impl Graph {
         name.to_owned()
     }
 
+    /// A slow average, as two filters of one step each. PipeWire counts with 32 bits, which is too coarse for a biquad this
+    /// slow: at 2.5 Hz its level is off by almost half. One step at a time it is exact.
+    fn slow(&mut self, name: &str, source: &str, hz: f64) -> String {
+        let first = self.slow_once(&format!("{name}0"), source, hz);
+        self.slow_once(name, &first, hz)
+    }
+
+    fn slow_once(&mut self, name: &str, source: &str, hz: f64) -> String {
+        let keeps = (-std::f64::consts::TAU * hz / RATE).exp();
+        let coefficients = format!(
+            "coefficients = [ {{ rate = {RATE:.0} b0 = {:.9} b1 = 0.0 b2 = 0.0 a0 = 1.0 a1 = {:.9} a2 = 0.0 }} ]",
+            1.0 - keeps,
+            -keeps
+        );
+        let filter = self.node_with(name, "bq_raw", Some(&coefficients), &[]);
+        self.chain(&[source, &filter]);
+        filter
+    }
+
+    /// A gain that keeps the peaks of a tone at `limit`, and never goes below `least`.
+    fn hold(&mut self, name: &str, source: &str, hz: f64, limit: f64, least: f64) -> String {
+        let abs = self.node(&format!("{name}abs"), "abs", &[]);
+        self.chain(&[source, &abs]);
+        let level = self.slow(&format!("{name}env"), &abs, hz);
+        // The average of a tone is 1.57 times below its peak.
+        let scaled = self.lin(&format!("{name}k"), 1.57 / limit, 0.001);
+        let inverse = self.node(&format!("{name}inv"), "recip", &[]);
+        let gain = self.node(&format!("{name}gain"), "clamp", &[("Min", least), ("Max", 1.0)]);
+        self.chain(&[&level, &scaled, &inverse, &gain]);
+        gain
+    }
+
     /// (fast level / slow level) to a power: jumps only when something hits.
     fn attack(&mut self, p: &str, source: &str, fast: f64, slow: f64, scale: f64, power: usize) {
         let abs = self.node(&format!("{p}abs"), "abs", &[]);
@@ -106,10 +140,25 @@ impl Graph {
         let quick = self.bq(&format!("{p}fast"), "lowpass", fast, 0.5, 0.0);
         self.chain(&[&abs, &quick]);
         let lazy = self.bq(&format!("{p}slow"), "lowpass", slow, 0.5, 0.0);
+        self.chain(&[&abs, &lazy]);
+        self.ratio(p, &quick, &lazy, scale, power);
+    }
+
+    /// The same with an exact slow level.
+    fn attack_exact(&mut self, p: &str, source: &str, fast: f64, slow: f64, scale: f64, power: usize) {
+        let abs = self.node(&format!("{p}abs"), "abs", &[]);
+        self.chain(&[source, &abs]);
+        let quick = self.bq(&format!("{p}fast"), "lowpass", fast, 0.5, 0.0);
+        self.chain(&[&abs, &quick]);
+        let lazy = self.slow(&format!("{p}slow"), &abs, slow);
+        self.ratio(p, &quick, &lazy, scale, power);
+    }
+
+    fn ratio(&mut self, p: &str, quick: &str, lazy: &str, scale: f64, power: usize) {
         let scaled = self.lin(&format!("{p}slowk"), scale, 0.0015);
         let inverse = self.node(&format!("{p}inv"), "recip", &[]);
-        self.chain(&[&abs, &lazy, &scaled, &inverse]);
-        let sources: Vec<&str> = [quick.as_str(), inverse.as_str()].repeat(power);
+        self.chain(&[lazy, &scaled, &inverse]);
+        let sources: Vec<&str> = [quick, inverse.as_str()].repeat(power);
         self.mul(&format!("{p}ratio"), &sources);
     }
 }
@@ -340,12 +389,78 @@ context.modules = [
     )
 }
 
+/// Everything below 200 Hz for a speaker in a box. Such a box plays little below 50 Hz, where much of today's music has
+/// its bass, and loud songs leave no room to turn anything up. So what it cannot play is moved an octave up, and the bass
+/// watches itself: it fills in while a song is quiet, and steps back behind a kick when a song is full. Returns the last
+/// filter of each side.
+fn deep_bass(g: &mut Graph) -> [String; 2] {
+    let sides = ['L', 'R'];
+    g.note("2a. Bass for a speaker in a box. What it cannot play uses up the room for the rest, so that goes");
+    for c in sides {
+        let floor = g.bq(&format!("floor{c}"), "highpass", 42.0, 0.9, 0.0);
+        let punch = g.bq(&format!("punch{c}"), "bandpass", 145.0, 0.9, 0.0);
+        g.chain(&[&format!("lob{c}"), &floor, &punch]);
+    }
+    g.note(
+        "2b. Below 50 Hz becomes the same note an octave higher, as loud as the note was, and no louder than a limit",
+    );
+    let mono = g.mono("deepmono", "toneL", "toneR");
+    let row = [
+        mono,
+        g.bq("deep1", "highpass", 26.0, BUTTERWORTH, 0.0),
+        g.bq("deep2", "lowpass", 50.0, BUTTERWORTH, 0.0),
+        g.bq("deep3", "lowpass", 50.0, BUTTERWORTH, 0.0),
+        g.node("deepfold", "abs", &[]),
+        g.bq("deep4", "highpass", 62.0, BUTTERWORTH, 0.0),
+        g.bq("deep5", "highpass", 62.0, BUTTERWORTH, 0.0),
+        g.bq("deep6", "lowpass", 95.0, BUTTERWORTH, 0.0),
+    ];
+    g.chain(&row.iter().map(String::as_str).collect::<Vec<_>>());
+    let amount = g.glide("deep");
+    let octave = g.mul("octave", &["deep6", &amount, "kickgain"]);
+    let even = g.hold("octave_", &octave, 6.0, 0.25, 0.2);
+    let octave = g.mul("octaveup", &[&octave, &even]);
+
+    g.note("2c. Around 145 Hz a kick swells instead of hitting: no more of it there, and less when it is loud already");
+    let mono = g.mono("punchmono", "punchL", "punchR");
+    let held = g.hold("punch_", &mono, 14.0, 0.14, 0.35);
+    let less = g.lin("punchless", 1.0, -1.0);
+    g.chain(&[&held, &less]);
+    let kickless = g.lin("kickless", -1.0, 0.0);
+    g.chain(&["kickpart", &kickless]);
+    let change = g.plus("punchmore", &[&less, &kickless]);
+    let all = sides.map(|c| {
+        let kick = g.mul(&format!("kicked{c}"), &[&format!("floor{c}"), "kickgain"]);
+        let punch = g.mul(&format!("punched{c}"), &[&format!("punch{c}"), &change]);
+        g.plus(&format!("deep{c}"), &[&kick, &punch, &octave])
+    });
+
+    g.note("2d. Held bass makes room for the next kick, and a quiet song gets more bass");
+    let mono = g.mono("heldmono", &all[0], &all[1]);
+    let held = g.hold("held_", &mono, 5.0, 0.5, 0.3);
+    let held_part = g.lin("heldpart", 0.8, 0.2);
+    g.chain(&[&held, &held_part]);
+    let song = g.mono("songmono", "srcL", "srcR");
+    let abs = g.node("songabs", "abs", &[]);
+    g.chain(&[&song, &abs]);
+    let level = g.slow_once("songenv", &abs, 0.5);
+    // Open while the average of the song is below 0.075, closed from 0.15.
+    let quiet = g.lin("quietk", -2.0 / 0.15, 2.0);
+    let open = g.node("quiet", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
+    g.chain(&[&level, &quiet, &open]);
+    let amount = g.glide("lift");
+    let some = g.mul("lifted", &[&open, &amount]);
+    let lift = g.lin("liftgain", 1.0, 1.0);
+    g.chain(&[&some, &lift]);
+    [0, 1].map(|i| g.mul(&format!("low{}", sides[i]), &[&all[i], &held_part, &lift]))
+}
+
 /// The file for an output other than the laptop's speaker.
 ///
-/// It has the same equalizer and the same way to make kicks land, but none of what only a small speaker needs: nothing is
-/// cut below 65 Hz, no bass is replaced by harmonics, and held bass is not held back. What is new is space. On
-/// headphones a little of each side reaches the other ear, as it does in a room, with a few quiet reflections; what is in
-/// the middle keeps its tone. On speakers what differs between the sides is turned up, above the bass.
+/// It has the same equalizer and the same way to make kicks land, but none of what only a laptop needs. Speakers have the
+/// bass above instead. What is new is space. On headphones a little of each side reaches the other ear, as it does in a
+/// room, with a few quiet reflections; what is in the middle keeps its tone. On speakers what differs between the sides is
+/// turned up, above the bass.
 ///
 /// While nothing is turned up or down, the sound goes around all of it, limiter included.
 pub fn build_outside(settings: &Settings, device: &Device) -> String {
@@ -389,28 +504,44 @@ pub fn build_outside(settings: &Settings, device: &Device) -> String {
     }
 
     g.note("2. Kick and treble: hits are found 10 ms before they are heard, and turned up");
+    let speakers = settings.kind == Kind::Speakers;
     let mono = g.mono("scmono", "toneL", "toneR");
     for (p, name, kind, hz, fast, slow, scale, power, least) in [
-        ("k", "kick", "lowpass", 200.0, 28.0, 2.5, 1.2, 4, 0.7),
+        ("k", "kick", "lowpass", 200.0, 28.0, 2.5, if speakers { 1.66 } else { 1.2 }, 4, 0.7),
         ("t", "snap", "highpass", 2200.0, 60.0, 4.0, 1.1, 2, 1.0),
     ] {
         let a = g.bq(&format!("{p}sc1"), kind, hz, BUTTERWORTH, 0.0);
         let b = g.bq(&format!("{p}sc2"), kind, hz, BUTTERWORTH, 0.0);
         g.chain(&[&mono, &a, &b]);
-        g.attack(p, &b, fast, slow, scale, power);
+        if speakers {
+            g.attack_exact(p, &b, fast, slow, scale, power);
+        } else {
+            g.attack(p, &b, fast, slow, scale, power);
+        }
         // gain = 1 + amount x (hit - 1)
         let hit = g.node(&format!("{name}hit"), "clamp", &[("Min", least), ("Max", 1.6)]);
         let over = g.lin(&format!("{name}over"), 1.0, -1.0);
         g.chain(&[&format!("{p}ratio"), &hit, &over]);
         let amount = g.glide(name);
-        let part = g.mul(&format!("{name}part"), &[&over, &amount]);
+        let mut part = g.mul(&format!("{name}part"), &[&over, &amount]);
+        if speakers && name == "snap" {
+            // The beater of a kick is up here, and it gets louder with its kick.
+            let hits = g.node("beater", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
+            let some = g.lin("beaterk", 0.85, 0.0);
+            g.chain(&["kickpart", &hits, &some]);
+            part = g.plus("snapsum", &[&part, &some]);
+        }
         let gain = g.lin(&format!("{name}gain"), 1.0, 1.0);
         g.chain(&[&part, &gain]);
     }
-    for c in sides {
-        let low = g.mul(&format!("low{c}"), &[&format!("lob{c}"), "kickgain"]);
+    let lows = if speakers {
+        deep_bass(&mut g)
+    } else {
+        sides.map(|c| g.mul(&format!("low{c}"), &[&format!("lob{c}"), "kickgain"]))
+    };
+    for (c, low) in sides.into_iter().zip(&lows) {
         let high = g.mul(&format!("hi{c}"), &[&format!("trb{c}"), "snapgain"]);
-        g.plus(&format!("sum{c}"), &[&low, &format!("mib{c}"), &high]);
+        g.plus(&format!("sum{c}"), &[low, &format!("mib{c}"), &high]);
     }
 
     g.note("3. Space: what differs between the sides is all that crosses or widens, so the middle stays as it is");
@@ -458,9 +589,23 @@ pub fn build_outside(settings: &Settings, device: &Device) -> String {
     let inverse = g.node("liminv", "recip", &[]);
     let limit = g.node("limgain", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
     g.chain(&["peak", &env, &scaled, &inverse, &limit]);
-    for c in sides {
+    if speakers {
+        // When there is no room left, the bass gives way first. Voices keep more than two thirds of their level.
+        let rest = g.lin("limrest", 0.3, 0.7);
+        g.chain(&["limgain", &rest]);
+    }
+    for (c, low) in sides.into_iter().zip(&lows) {
         // y = x / (1 + x^8)^(1/8)
-        let limited = g.mul(&format!("lim{c}"), &[&format!("spc{c}"), "limgain"]);
+        let limited = if speakers {
+            let others = g.node(&format!("rest{c}"), "mixer", &[("Gain 1", 1.0), ("Gain 2", -1.0)]);
+            g.link(&format!("spc{c}:Out"), &format!("{others}:In 1"));
+            g.link(&format!("{low}:Out"), &format!("{others}:In 2"));
+            let others = g.mul(&format!("limr{c}"), &[&others, "limrest"]);
+            let bass = g.mul(&format!("limb{c}"), &[low, "limgain"]);
+            g.plus(&format!("lim{c}"), &[&others, &bass])
+        } else {
+            g.mul(&format!("lim{c}"), &[&format!("spc{c}"), "limgain"])
+        };
         let eighth = g.mul(&format!("p8{c}"), &[&limited; 8].map(String::as_str));
         let plus = g.lin(&format!("p8k{c}"), 1.0, 1.0);
         let roots = [1, 2, 3].map(|i| g.node(&format!("rt{i}{c}"), "sqrt", &[]));
@@ -538,7 +683,6 @@ pub fn read_settings(conf: &str) -> Option<Settings> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::Kind;
 
     #[test]
     fn a_file_for_another_output_says_what_it_is_for() {
@@ -555,12 +699,12 @@ mod tests {
     /// Every control the settings change exists in the graph, and every link joins two filters that are there.
     #[test]
     fn the_graphs_hold_together() {
-        let outside = Device { sink: "s".into(), label: "l".into(), kind: Kind::Headphones };
-        let start = Settings::start(Kind::Headphones);
-        for (conf, settings) in [
-            (build(&Settings::default(), Layout::Twin, SPEAKER, ""), Settings::default()),
-            (build_outside(&start, &outside), start),
-        ] {
+        let outside = [Kind::Headphones, Kind::Speakers].map(|kind| {
+            let start = Settings::start(kind);
+            (build_outside(&start, &Device { sink: "s".into(), label: "l".into(), kind }), start)
+        });
+        let laptop = (build(&Settings::default(), Layout::Twin, SPEAKER, ""), Settings::default());
+        for (conf, settings) in outside.into_iter().chain([laptop]) {
             let names: Vec<&str> = conf
                 .lines()
                 .filter_map(|l| l.trim().strip_prefix("{ type = builtin name = ")?.split(' ').next())

@@ -5,6 +5,8 @@ use boomlet::pipewire::{self, Error, Status};
 use boomlet::settings::Settings;
 use boomlet::spectrum;
 use boomlet::store;
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread::{spawn, JoinHandle};
 use std::time::{Duration, Instant};
@@ -66,12 +68,30 @@ impl Worker {
     }
 }
 
+/// Starts an effect again that an older Boomlet wrote, with the same settings. Sound pauses for a moment, once; if that
+/// does not help, it is left alone. Returns whether it did something.
+fn renew(status: &Status, done: &mut HashSet<String>) -> bool {
+    let (Some(device), Some(effect)) = (&status.output, &status.effect) else { return false };
+    let Some(settings) = store::load(device).filter(|settings| effect.is_behind(settings)) else { return false };
+    if !done.insert(device.sink.clone()) || store::save(device, &settings).is_err() {
+        return false;
+    }
+    let started = pipewire::start_service().is_ok();
+    std::thread::sleep(Duration::from_millis(800));
+    started
+}
+
 fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
     let tell = |event| {
         let _ = events.send_blocking(event);
     };
-    let look = || match pipewire::status() {
-        Ok(status) => {
+    let renewed = RefCell::new(HashSet::new());
+    // `settled` means that no change is waiting to be saved, so the file can be written again.
+    let look = |settled: bool| match pipewire::status() {
+        Ok(mut status) => {
+            if settled && renew(&status, &mut renewed.borrow_mut()) {
+                status = pipewire::status().unwrap_or(status);
+            }
             spectrum::mend(&status);
             tell(Event::Status(status));
         }
@@ -89,7 +109,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
             tell(Event::Failed(error));
         }
         std::thread::sleep(Duration::from_millis(800));
-        look();
+        look(false);
     };
     // Something the menu asked for: the window hears at once how it went.
     let did = |result: Result<(), Error>| {
@@ -97,12 +117,12 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
             tell(Event::Failed(error));
         }
         std::thread::sleep(Duration::from_millis(150));
-        look();
+        look(false);
     };
     let mut unsaved: Option<(Device, Settings, Instant)> = None;
     let (mut watching, mut looked) = (true, Instant::now());
     let mut look_every = LOOK_EVERY;
-    look();
+    look(true);
     loop {
         let wait = unsaved.as_ref().map_or(look_every, |(.., at)| SAVE_AFTER.saturating_sub(at.elapsed()));
         let first = match queue.recv_timeout(wait) {
@@ -120,12 +140,12 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                         tell(Event::Failed(error));
                     }
                     tell(Event::Switched);
-                    look();
+                    look(false);
                 }
                 Job::Start(device, settings) => {
                     save(&mut unsaved);
-                    let known = store::load(&device).is_some();
-                    restart(if known { Ok(()) } else { store::save(&device, &settings) });
+                    // What is saved counts. It is written again, because the file may be from an older version.
+                    restart(store::save(&device, &store::load(&device).unwrap_or(settings)));
                 }
                 Job::Forget(device) => {
                     // What was changed a moment ago must not bring the file back.
@@ -144,7 +164,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
                 Job::Hurry(on) => look_every = if on { LOOK_CLOSELY } else { LOOK_EVERY },
                 Job::Watch(on) => {
                     if on && !watching {
-                        look();
+                        look(unsaved.is_none());
                     }
                     watching = on;
                 }
@@ -180,7 +200,7 @@ fn work(queue: &Receiver<Job>, events: &async_channel::Sender<Event>) {
         }
         if watching && looked.elapsed() >= look_every {
             looked = Instant::now();
-            look();
+            look(unsaved.is_none());
         }
     }
 }
