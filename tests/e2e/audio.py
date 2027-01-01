@@ -70,6 +70,12 @@ def db(v):
     return 20 * np.log10(max(float(v), 1e-9))
 
 
+def tone(y, hz, seconds=(1.5, 3.5)):
+    """Loudness of one tone, in dB."""
+    part = y[int(SR * seconds[0]):int(SR * seconds[1])]
+    return db(2 * abs((part * np.hanning(len(part)) * 2 * np.exp(-2j * np.pi * hz * np.arange(len(part)) / SR)).mean()))
+
+
 def baseline():
     """Music sounds as it did when it was approved: the table in docs/sound-engine.md, within 0.5 dB."""
     want = {"pelan": (-20.2, -0.4), "normal": (-13.7, -0.3), "sangat padat": (-10.6, -0.3)}
@@ -263,6 +269,21 @@ def outside():
     off = same - level(play(quiet[:, 0], quiet[:, 0], "mid0"), 60, 180)[0]
     check(abs(off) < 1, f"a voice in the middle keeps its body ({off:+.1f} dB)")
 
+    # A rumble too low to hear much of, alone and as loud as an explosion, with someone talking over it.
+    t = np.arange(SR * 4) / SR
+    talk, rumble = 0.05 * np.sin(2 * np.pi * 1000 * t), np.sin(2 * np.pi * 32 * t)
+
+    def heard(x, name):
+        y = play(x, x, name)[:, 0]
+        return y[np.flatnonzero(abs(y) > 1e-4)[0]:]
+    sh(BOOMLET, "preset", "music")
+    octave = tone(heard(0.5 * rumble, "deep"), 64)
+    check(octave < -50, f"Music: a 32 Hz note stays at its pitch ({octave:.0f} dB an octave up)")
+    sh(BOOMLET, "preset", "film")
+    alone, y = tone(heard(talk, "talk"), 1000), heard(talk + 0.9 * rumble, "scene")
+    check(tone(y, 64) > -18, f"Film: a 32 Hz rumble is heard at 64 Hz as well ({tone(y, 64):.0f} dB)")
+    check(abs(tone(y, 1000) - alone) < 2, f"Film: a voice over a rumble as loud as it gets keeps its level ({tone(y, 1000) - alone:+.1f} dB)")
+
     # Everything at the top, and a song as loud as they come: no sample may leave the range.
     for control in ("kick", "treble", "bass", "space"):
         sh(BOOMLET, control, "10")
@@ -305,10 +326,6 @@ def box():
         y = rec.stop()[:, 0]
         return y[np.flatnonzero(abs(y) > 1e-4)[0]:]
 
-    def tone(y, hz, seconds=(1.5, 3.5)):
-        """Loudness of one tone, in dB."""
-        part = y[int(SR * seconds[0]):int(SR * seconds[1])]
-        return db(2 * abs((part * np.hanning(len(part)) * 2 * np.exp(-2j * np.pi * hz * np.arange(len(part)) / SR)).mean()))
     noise = np.clip(np.random.default_rng(1).standard_normal(SR * 4) * 0.75, -1, 1)
 
     def difference():
@@ -335,6 +352,13 @@ def box():
     low = np.sin(2 * np.pi * 62 * t)
     quiet, loud = (tone(play(level * low, name), 62) - db(level) for name, level in (("soft", 0.05), ("full", 0.5)))
     check(1 < quiet - loud < 8, f"a quiet song gets {quiet - loud:.1f} dB more bass than a loud one")
+
+    # A rumble lower than the box can play, with someone talking over it.
+    sh(BOOMLET, "preset", "film")
+    talk = 0.05 * np.sin(2 * np.pi * 1000 * t)
+    alone, y = tone(play(talk, "talk"), 1000), play(talk + 0.5 * np.sin(2 * np.pi * 32 * t), "scene")
+    check(tone(y, 64) > -18, f"Film: a 32 Hz rumble is heard at 64 Hz ({tone(y, 64):.0f} dB)")
+    check(abs(tone(y, 1000) - alone) < 1, f"Film: a voice over that rumble keeps its level ({tone(y, 1000) - alone:+.1f} dB)")
 
     for control in ("kick", "treble", "bass", "space"):
         sh(BOOMLET, control, "10")

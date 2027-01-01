@@ -389,21 +389,8 @@ context.modules = [
     )
 }
 
-/// Everything below 200 Hz for a speaker in a box. Such a box plays little below 50 Hz, where much of today's music has
-/// its bass, and loud songs leave no room to turn anything up. So what it cannot play is moved an octave up, and the bass
-/// watches itself: it fills in while a song is quiet, and steps back behind a kick when a song is full. Returns the last
-/// filter of each side.
-fn deep_bass(g: &mut Graph) -> [String; 2] {
-    let sides = ['L', 'R'];
-    g.note("2a. Bass for a speaker in a box. What it cannot play uses up the room for the rest, so that goes");
-    for c in sides {
-        let floor = g.bq(&format!("floor{c}"), "highpass", 42.0, 0.9, 0.0);
-        let punch = g.bq(&format!("punch{c}"), "bandpass", 145.0, 0.9, 0.0);
-        g.chain(&[&format!("lob{c}"), &floor, &punch]);
-    }
-    g.note(
-        "2b. Below 50 Hz becomes the same note an octave higher, as loud as the note was, and no louder than a limit",
-    );
+/// What is below 50 Hz as the same note an octave higher.
+fn octave_up(g: &mut Graph) -> String {
     let mono = g.mono("deepmono", "toneL", "toneR");
     let row = [
         mono,
@@ -419,7 +406,42 @@ fn deep_bass(g: &mut Graph) -> [String; 2] {
     let amount = g.glide("deep");
     let octave = g.mul("octave", &["deep6", &amount, "kickgain"]);
     let even = g.hold("octave_", &octave, 6.0, 0.25, 0.2);
-    let octave = g.mul("octaveup", &[&octave, &even]);
+    g.mul("octaveup", &[&octave, &even])
+}
+
+/// Everything below 200 Hz on headphones. They play the lowest notes themselves, but an ear hears little of those. An
+/// octave up joins them.
+fn round_bass(g: &mut Graph) -> [String; 2] {
+    g.note("2a. What is below 50 Hz is heard an octave higher as well, from bass 5 up");
+    let octave = octave_up(g);
+    // The lowest notes take up most of the room and are heard least. Some of them makes way for the octave.
+    let (whole, trimmed) = g.crossing("floor");
+    ['L', 'R'].map(|c| {
+        let lob = format!("lob{c}");
+        let floor = g.bq(&format!("floor{c}"), "highpass", 42.0, 0.9, 0.0);
+        g.chain(&[&lob, &floor]);
+        let both = g.blend(&format!("lows{c}"), [&lob, &whole], [&floor, &trimmed]);
+        let kick = g.mul(&format!("kicked{c}"), &[&both, "kickgain"]);
+        g.plus(&format!("low{c}"), &[&kick, &octave])
+    })
+}
+
+/// Everything below 200 Hz for a speaker in a box. Such a box plays little below 50 Hz, where much of today's music has
+/// its bass, and loud songs leave no room to turn anything up. So what it cannot play is moved an octave up, and the bass
+/// watches itself: it fills in while a song is quiet, and steps back behind a kick when a song is full. Returns the last
+/// filter of each side.
+fn deep_bass(g: &mut Graph) -> [String; 2] {
+    let sides = ['L', 'R'];
+    g.note("2a. Bass for a speaker in a box. What it cannot play uses up the room for the rest, so that goes");
+    for c in sides {
+        let floor = g.bq(&format!("floor{c}"), "highpass", 42.0, 0.9, 0.0);
+        let punch = g.bq(&format!("punch{c}"), "bandpass", 145.0, 0.9, 0.0);
+        g.chain(&[&format!("lob{c}"), &floor, &punch]);
+    }
+    g.note(
+        "2b. Below 50 Hz becomes the same note an octave higher, as loud as the note was, and no louder than a limit",
+    );
+    let octave = octave_up(g);
 
     g.note("2c. Around 145 Hz a kick swells instead of hitting: no more of it there, and less when it is loud already");
     let mono = g.mono("punchmono", "punchL", "punchR");
@@ -457,8 +479,8 @@ fn deep_bass(g: &mut Graph) -> [String; 2] {
 
 /// The file for an output other than the laptop's speaker.
 ///
-/// It has the same equalizer and the same way to make kicks land, but none of what only a laptop needs. Speakers have the
-/// bass above instead. What is new is space. On headphones a little of each side reaches the other ear, as it does in a
+/// It has the same equalizer and the same way to make kicks land, but none of what only a laptop needs. Speakers and
+/// headphones have the bass above instead. What is new is space. On headphones a little of each side reaches the other ear, as it does in a
 /// room, with a few quiet reflections; what is in the middle keeps its tone. On speakers what differs between the sides is
 /// turned up, above the bass.
 ///
@@ -524,21 +546,24 @@ pub fn build_outside(settings: &Settings, device: &Device) -> String {
         g.chain(&[&format!("{p}ratio"), &hit, &over]);
         let amount = g.glide(name);
         let mut part = g.mul(&format!("{name}part"), &[&over, &amount]);
-        if speakers && name == "snap" {
+        if name == "snap" {
             // The beater of a kick is up here, and it gets louder with its kick.
             let hits = g.node("beater", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
-            let some = g.lin("beaterk", 0.85, 0.0);
-            g.chain(&["kickpart", &hits, &some]);
+            g.chain(&["kickpart", &hits]);
+            let some = if speakers {
+                let some = g.lin("beaterk", 0.85, 0.0);
+                g.chain(&[&hits, &some]);
+                some
+            } else {
+                let amount = g.glide("beat");
+                g.mul("beaterk", &[&hits, &amount])
+            };
             part = g.plus("snapsum", &[&part, &some]);
         }
         let gain = g.lin(&format!("{name}gain"), 1.0, 1.0);
         g.chain(&[&part, &gain]);
     }
-    let lows = if speakers {
-        deep_bass(&mut g)
-    } else {
-        sides.map(|c| g.mul(&format!("low{c}"), &[&format!("lob{c}"), "kickgain"]))
-    };
+    let lows = if speakers { deep_bass(&mut g) } else { round_bass(&mut g) };
     for (c, low) in sides.into_iter().zip(&lows) {
         let high = g.mul(&format!("hi{c}"), &[&format!("trb{c}"), "snapgain"]);
         g.plus(&format!("sum{c}"), &[low, &format!("mib{c}"), &high]);
@@ -589,22 +614,28 @@ pub fn build_outside(settings: &Settings, device: &Device) -> String {
     let inverse = g.node("liminv", "recip", &[]);
     let limit = g.node("limgain", "clamp", &[("Min", 0.0), ("Max", 1.0)]);
     g.chain(&["peak", &env, &scaled, &inverse, &limit]);
+    // When there is no room left, the bass gives way first. Voices keep more than two thirds of their level.
     if speakers {
-        // When there is no room left, the bass gives way first. Voices keep more than two thirds of their level.
         let rest = g.lin("limrest", 0.3, 0.7);
         g.chain(&["limgain", &rest]);
+    } else {
+        // On headphones only as much as there is bass to give: at `share` 1 everything gives way alike.
+        let less = g.lin("limless", -1.0, 1.0);
+        g.chain(&["limgain", &less]);
+        let (share, _) = g.crossing("share");
+        let some = g.mul("limsome", &[&less, &share]);
+        let rest = g.lin("limrest", -1.0, 1.0);
+        g.chain(&[&some, &rest]);
     }
     for (c, low) in sides.into_iter().zip(&lows) {
         // y = x / (1 + x^8)^(1/8)
-        let limited = if speakers {
+        let limited = {
             let others = g.node(&format!("rest{c}"), "mixer", &[("Gain 1", 1.0), ("Gain 2", -1.0)]);
             g.link(&format!("spc{c}:Out"), &format!("{others}:In 1"));
             g.link(&format!("{low}:Out"), &format!("{others}:In 2"));
             let others = g.mul(&format!("limr{c}"), &[&others, "limrest"]);
             let bass = g.mul(&format!("limb{c}"), &[low, "limgain"]);
             g.plus(&format!("lim{c}"), &[&others, &bass])
-        } else {
-            g.mul(&format!("lim{c}"), &[&format!("spc{c}"), "limgain"])
         };
         let eighth = g.mul(&format!("p8{c}"), &[&limited; 8].map(String::as_str));
         let plus = g.lin(&format!("p8k{c}"), 1.0, 1.0);

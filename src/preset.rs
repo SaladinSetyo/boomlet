@@ -44,14 +44,17 @@ impl BuiltIn {
         Settings { kind, kick, treble, bass, space: 0, eq: true, gains }
     }
 
-    /// Headphones and speakers have bass and treble of their own, so most of these are light touches.
+    /// Headphones and speakers have bass and treble of their own, so these touch the equalizer lightly.
     fn outside(self, kind: Kind) -> Settings {
         let (gains, kick, treble, bass, space) = match self {
-            // Chosen by ear on a box that plays from 50 Hz.
+            // The three for speakers were chosen by ear on a box that plays from 50 Hz.
             Self::Music if kind == Kind::Speakers => ([3.3, 5.6, -1.0, 0.5, 1.5, 2.0], 10, 6, 7, 3),
+            Self::Film if kind == Kind::Speakers => ([4.5, 2.0, -1.5, 1.0, 3.0, 0.5], 8, 2, 7, 8),
+            Self::Podcast if kind == Kind::Speakers => ([-1.5, 2.0, 0.0, 0.5, 2.0, 0.0], 0, 1, 2, 1),
             Self::Music => ([2.0, 1.0, -0.5, 0.0, 1.0, 2.0], 3, 2, 3, 3),
-            Self::Film => ([2.0, 0.5, -0.5, 0.5, 2.0, 1.0], 2, 2, 4, 6),
-            Self::Podcast => ([-4.0, -1.5, -0.5, 1.0, 2.5, 0.0], 0, 1, 0, 2),
+            // Film and Podcast for headphones were chosen by ear on AirPods Pro.
+            Self::Film => ([6.0, 4.0, -1.5, 1.5, 3.5, 3.5], 10, 6, 9, 10),
+            Self::Podcast => ([-1.0, 0.5, 0.5, 1.0, 2.5, 1.0], 1, 3, 1, 6),
             Self::Flat => return Settings::start(kind),
         };
         Settings { kind, kick, treble, bass, space, eq: true, gains }

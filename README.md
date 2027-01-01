@@ -13,7 +13,7 @@
 
 **An equalizer that listens to the song.** Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux, and gives every Bluetooth speaker and pair of headphones a sound of its own. It hears a kick coming and makes room for it, and fills in the bass while a song is quiet. It works on every app, with PipeWire's own filters and no program of its own in the background. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
-> **Status: 0.4.0.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
+> **Status: 0.5.0.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
 <p align="center">
   <picture>
@@ -38,11 +38,14 @@ An ordinary equalizer adds the same 5 dB to every song. Boomlet follows what is 
 | **Kicks** are found 10 ms before you hear them, and land harder | ✓ | ✓ | ✓ |
 | **Snares and hi-hats** start sharper | ✓ | ✓ | ✓ |
 | **Loud moments** are held before they break up | ✓ | ✓ | ✓ |
-| **Bass too low for the speaker** is heard in notes it can play | ✓ | ✓ | |
+| **The deepest bass** is heard in higher notes, where speaker and ear are stronger | ✓ | ✓ | ✓* |
 | **Held bass** steps back, so it does not cover the rest | ✓ | ✓ | |
-| **The beater of a kick** rises with it, and the kick does not swell | ✓ | | |
+| **The beater of a kick** rises with it | ✓ | | ✓* |
+| **A kick** hits and does not swell | ✓ | | |
 | **Quiet songs** get more bass, and lose it again when they get loud | ✓ | | |
-| **Voices come first** when there is no room left | ✓ | | |
+| **Voices come first** when there is no room left | ✓ | | ✓* |
+
+<sub>* On headphones from bass 5 up. Film has it, Music and Podcast do not need it.</sub>
 
 A speaker or headphones you connect start flat, and a preset like Music brings all this in. The equalizer, treble and space stay where you put them. How it works, with the numbers and their limits, is in [docs/sound-engine.md](docs/sound-engine.md#bass-for-a-speaker-in-a-box).
 
@@ -70,7 +73,7 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 ## Features
 
 - **Sound that [changes with the music](#it-changes-with-the-music)**, on every output.
-- **Presets.** Music, Film and Podcast, a Flat one, and your own. Music was chosen by ear on the laptop and on a Bluetooth speaker.
+- **Presets.** Music, Film and Podcast, a Flat one, and your own. They were chosen by ear on the laptop and on a Bluetooth speaker, Film and Podcast on AirPods Pro too.
 - **An equalizer you can see.** Six handles on the graph, from -12 to 12 dB. The line shows what they do together.
 - **A live wave.** It shows how loud each frequency is right now and never rises above the line. It reads what goes to the speaker, not the microphone, and keeps nothing.
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.

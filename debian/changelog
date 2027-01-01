@@ -1,3 +1,10 @@
+boomlet (0.5.0) unstable; urgency=medium
+
+  * Film and Podcast on speakers and headphones are chosen by ear.
+  * Headphones have bass that follows the song, from bass 5 up.
+
+ -- Saladin <234761924+SaladinSetyo@users.noreply.github.com>  Sat, 02 Jan 2027 03:30:00 +0700
+
 boomlet (0.4.0) unstable; urgency=medium
 
   * Speakers have a bass of their own that follows the song.
