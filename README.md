@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/SaladinSetyo/boomlet)](https://github.com/SaladinSetyo/boomlet/releases)
 [![License](https://img.shields.io/github/license/SaladinSetyo/boomlet)](LICENSE)
 
-Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux. It shapes the sound of every app with PipeWire's own filters. Headphones and speakers you connect get an equalizer and a sound of their own. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
+**An equalizer that listens to the song.** Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer on Linux, and gives every Bluetooth speaker and pair of headphones a sound of its own. It hears a kick coming and makes room for it, and fills in the bass while a song is quiet. It works on every app, with PipeWire's own filters and no program of its own in the background. The window is a native GNOME app written in Rust with GTK 4 and libadwaita.
 
 > **Status: 0.4.0.** Every feature below is built and tested automatically. The tuning of the laptop's speaker is made for this one model on purpose. On another computer Boomlet is an equalizer for whatever plays, and starts flat.
 
@@ -21,6 +21,34 @@ Boomlet makes the speaker of the MSI Prestige 16 AI+ sound rounder and clearer o
     <img src="docs/screenshots/music-light.png" width="760" alt="Boomlet's window: three presets, the equalizer line with six handles above a live wave, and sliders for kick, treble and bass">
   </picture>
 </p>
+
+## It changes with the music
+
+An ordinary equalizer adds the same 5 dB to every song. Boomlet follows what is playing, from one kick to the next:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/listens-dark.svg">
+    <img src="docs/figures/listens-light.svg" width="830" alt="Three graphs comparing the original with Boomlet. A 39 Hz note is also heard at 78 Hz. The kick rises 3.5 dB above a held bass note that stays level. Bass gains 4.5 dB in the quiet part of a song and nothing in the loud part.">
+  </picture>
+</p>
+
+| By itself, while you listen | Bluetooth speaker | Laptop | Headphones |
+|---|:-:|:-:|:-:|
+| **Kicks** are found 10 ms before you hear them, and land harder | ✓ | ✓ | ✓ |
+| **Snares and hi-hats** start sharper | ✓ | ✓ | ✓ |
+| **Loud moments** are held before they break up | ✓ | ✓ | ✓ |
+| **Bass too low for the speaker** is heard in notes it can play | ✓ | ✓ | |
+| **Held bass** steps back, so it does not cover the rest | ✓ | ✓ | |
+| **The beater of a kick** rises with it, and the kick does not swell | ✓ | | |
+| **Quiet songs** get more bass, and lose it again when they get loud | ✓ | | |
+| **Voices come first** when there is no room left | ✓ | | |
+
+A speaker or headphones you connect start flat, and a preset like Music brings all this in. The equalizer, treble and space stay where you put them. How it works, with the numbers and their limits, is in [docs/sound-engine.md](docs/sound-engine.md#bass-for-a-speaker-in-a-box).
+
+<sub>The graphs show the Music preset on a speaker, recorded at its output by <code>tools/figures.sh</code>. The songs in them are made by a program.</sub>
+
+## A look around
 
 | | |
 |---|---|
@@ -41,12 +69,12 @@ On this laptop the speaker sounds thin under Linux. A measurement with the lapto
 
 ## Features
 
-- **Presets made for this speaker.** Music, Film and Podcast, a Flat one, and your own.
+- **Sound that [changes with the music](#it-changes-with-the-music)**, on every output.
+- **Presets.** Music, Film and Podcast, a Flat one, and your own. Music was chosen by ear on the laptop and on a Bluetooth speaker.
 - **An equalizer you can see.** Six handles on the graph, from -12 to 12 dB. The line shows what they do together.
 - **A live wave.** It shows how loud each frequency is right now and never rises above the line. It reads what goes to the speaker, not the microphone, and keeps nothing.
 - **Kick, treble and bass** from 0 to 10, on top of the equalizer.
 - **A sound for every output.** The window follows what plays: the laptop, headphones, a Bluetooth speaker, a screen. Each keeps its own settings and gets them back when it is connected again. Until you set one up, it plays exactly as before.
-- **Bass that listens, on Bluetooth speakers.** Notes that are too low for the box are played an octave up, a kick gets room in a loud song, and the voice stays in front.
 - **Space**, for headphones and speakers. On headphones the sound leaves your head and comes from in front of you; on speakers it gets wider than the box.
 - **Volume, output and Bluetooth codec** in one menu, under the name of what plays. It is the same volume the keyboard changes, and only outputs that are plugged in are listed.
 - **Changes without a click or a gap**, while the music plays.
@@ -129,7 +157,8 @@ make check      # unit tests, and the comparison with the original sound engine
 make lint       # rustfmt, clippy, translations
 make e2e        # sound and window tests on a PipeWire of their own; nothing is heard
 tools/build-deb.sh      # the package, in dist/
-tools/screenshots.sh    # the pictures on this page
+tools/screenshots.sh    # the pictures of the window on this page
+tools/figures.sh        # the graphs, measured again
 ```
 
 ## Documentation
